@@ -37,3 +37,6 @@ dist/
 
 # Local database backups (pg_dump output)
 database/backups/
+
+# Release builds (npm run build:release)
+release/

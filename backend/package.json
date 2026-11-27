@@ -15,7 +15,8 @@
     "db:baseline": "ts-node --transpile-only scripts/db.ts baseline",
     "db:seed": "ts-node --transpile-only scripts/db.ts seed",
     "db:verify-rollback": "ts-node --transpile-only scripts/db.ts verify-rollback",
-    "smoke": "ts-node --transpile-only scripts/smoke.ts"
+    "smoke": "ts-node --transpile-only scripts/smoke.ts",
+    "build:release": "node scripts/build-release.js"
   },
   "keywords": [],
   "author": "",
