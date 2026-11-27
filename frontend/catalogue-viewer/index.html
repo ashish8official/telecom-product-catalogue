@@ -3,24 +3,28 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Catalogue Viewer</title>
+    <title>Product Catalogue</title>
     <link rel="stylesheet" href="/assets/ui.css">
+    <!-- Loaded in <head> so the saved theme applies before the first paint. -->
+    <script src="/assets/lib.js"></script>
 </head>
 <body>
     <header class="topbar">
         <div class="brand">
             <div class="brand-mark" aria-hidden="true">PC</div>
-            <div>
-                <h1>Product Catalogue Viewer</h1>
-                <div class="small muted">An external consumer of the TMF620 API</div>
+            <div class="brand-text">
+                <h1>Product Catalogue</h1>
+                <div class="small muted">Plans and pricing</div>
             </div>
         </div>
         <div class="spacer"></div>
-        <div class="row" id="session-bar"></div>
-        <a class="btn small" href="/admin/">Admin console</a>
+        <div class="topbar-actions">
+            <div id="topbar-tools" class="row"></div>
+            <div id="session-bar"></div>
+            <a class="btn ghost" href="/admin/">Administration</a>
+        </div>
     </header>
-    <main id="view" class="stack"></main>
-    <script src="/assets/lib.js"></script>
+    <main id="view" class="viewer-main"></main>
     <script src="app.js"></script>
 </body>
 </html>

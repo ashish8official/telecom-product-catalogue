@@ -4,6 +4,7 @@ import express, { NextFunction, Request, Response } from 'express';
 import { internalRouter } from './api/internal/routes';
 import { BASE_PATH } from './api/tmf620/adapter';
 import { tmf620Router } from './api/tmf620/routes';
+import { BASE_PATH_674, tmf674Router } from './api/tmf674/routes';
 import { config } from './config';
 import { pingDatabase } from './db/pool';
 import { notFound } from './http/errors';
@@ -47,10 +48,18 @@ export function createApp() {
         }
     });
 
+    // Tells the bundled UIs how to authenticate. Reveals only whether API keys are required.
+    app.get('/api/auth-mode', (_req, res) => void res.json({ apiKeysRequired: config.apiKeys.size > 0 }));
+
     // TMF620 adapter layer: the external integration surface.
     app.use(BASE_PATH, tenantContext, requireAdminForWrites, tmf620Router);
     app.use(BASE_PATH, (req: Request, _res: Response, next: NextFunction) => next(notFound('Resource', req.path)));
     app.use(BASE_PATH, tmfErrorHandler);
+
+    // TMF674 (read-only): the markets prices refer to, with their hierarchy.
+    app.use(BASE_PATH_674, tenantContext, requireAdminForWrites, tmf674Router);
+    app.use(BASE_PATH_674, (req: Request, _res: Response, next: NextFunction) => next(notFound('Resource', req.path)));
+    app.use(BASE_PATH_674, tmfErrorHandler);
 
     // Internal administration API for the catalogue admin UI.
     app.use('/api/internal', tenantContext, requireAdminForWrites, internalRouter);

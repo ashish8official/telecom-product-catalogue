@@ -20,6 +20,9 @@ const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
 let commit = 'unknown';
 try {
     commit = execSync('git rev-parse --short HEAD', { cwd: repoDir }).toString().trim();
+    // Tracked files changed since that commit: say so, so the name never claims to be exactly it.
+    const dirty = execSync('git status --porcelain --untracked-files=no', { cwd: repoDir }).toString().trim();
+    if (dirty) commit += '-modified';
 } catch {
     /* not a git checkout */
 }

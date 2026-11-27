@@ -45,7 +45,7 @@ describe('TMF620 reads (seed data)', () => {
     it('exposes prices, relationships and categories on an offering', async () => {
         const res = await seed.get(`${TMF}/productOffering/${SEED.offerings.staticIp}`);
         expect(res.status).toBe(200);
-        expect(res.body.productOfferingPrice.length).toBe(3);
+        expect(res.body.productOfferingPrice.length).toBe(4); // Nigeria, Kenya, Ghana, Egypt
         expect(res.body.productOfferingRelationship).toEqual([
             expect.objectContaining({ id: SEED.offerings.base, relationshipType: 'requires', name: 'M2M Basic Plan' }),
         ]);

@@ -68,7 +68,7 @@ describe('quote: full resolution against the seed', () => {
 
     it('lists relationships for order validation', async () => {
         const q = await quoteOffering(pool, { tenantId: t, offeringId: SEED.offerings.staticIp, marketId: M.NGA });
-        expect(q.relationships).toEqual([{ type: 'REQUIRES', target_offering_id: SEED.offerings.base, target_code: 'M2M_BASE' }]);
+        expect(q.relationships).toEqual([{ type: 'REQUIRES', target_offering_id: SEED.offerings.base, target_code: 'M2M_BASE', target_name: 'M2M Basic Plan' }]);
     });
 
     it('flags provisional prices from a draft version', async () => {

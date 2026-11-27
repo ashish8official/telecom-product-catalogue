@@ -1,8 +1,8 @@
-import { Request, Response, Router } from 'express';
-import { config } from '../../config';
+import { Request, Router } from 'express';
 import { pool } from '../../db/pool';
 import { badRequest, conflict, notFound } from '../../http/errors';
 import { asyncHandler, ctx } from '../../http/middleware';
+import { baseUrl, project, sendList } from '../../http/tmf';
 import { optionalDate, optionalString, pagination, parseId } from '../../http/validate';
 import { catalogueRepository } from '../../repositories/catalogueRepository';
 import { offeringRepository, OfferingView } from '../../repositories/offeringRepository';
@@ -24,26 +24,12 @@ import { TMF620Adapter } from './adapter';
 export const tmf620Router = Router();
 
 const t = (req: Request) => ctx(req).tenantId;
-const adapter = (req: Request) => new TMF620Adapter(config.publicBaseUrl ?? `${req.protocol}://${req.get('host')}`);
+const adapter = (req: Request) => new TMF620Adapter(baseUrl(req));
 
 /** x-catalogue-version-id, validated, or undefined. */
 function versionHeader(req: Request): string | undefined {
     const v = req.header('x-catalogue-version-id');
     return v === undefined ? undefined : parseId(v, 'x-catalogue-version-id');
-}
-
-/** TMF630 attribute selection: ?fields=name,lifecycleStatus (id, href and @type are always kept). */
-function project<T extends Record<string, unknown>>(req: Request, resource: T): Partial<T> {
-    const fields = typeof req.query.fields === 'string' ? req.query.fields : undefined;
-    if (!fields) return resource;
-    const keep = new Set(['id', 'href', '@type', ...fields.split(',').map((f) => f.trim()).filter(Boolean)]);
-    return Object.fromEntries(Object.entries(resource).filter(([k]) => keep.has(k))) as Partial<T>;
-}
-
-function sendList(req: Request, res: Response, items: Record<string, unknown>[], total: number): void {
-    res.setHeader('X-Total-Count', String(total));
-    res.setHeader('X-Result-Count', String(items.length));
-    res.status(items.length < total ? 206 : 200).json(items.map((i) => project(req, i)));
 }
 
 function priceContext(req: Request) {

@@ -21,6 +21,15 @@ const orNotFound = async <T>(what: string, id: string, p: Promise<T | null>): Pr
     return row;
 };
 
+/**
+ * Deletes a reference-data row. Rows still in use are protected by the database (RESTRICT foreign
+ * keys and the immutability triggers) and come back as 409 "still in use", so nothing an offering
+ * depends on can disappear.
+ */
+const removeOrNotFound = async (what: string, id: string, p: Promise<boolean>): Promise<void> => {
+    if (!(await p)) throw notFound(what, id);
+};
+
 /** IANA zone names are validated against the runtime's tz database, not just their shape. */
 function assertIanaTimezone(tz: string | null | undefined): void {
     if (tz === undefined || tz === null) return;
@@ -48,12 +57,14 @@ export const referenceDataService = {
     createChargeSpecification: (t: string, input: Record<string, unknown>) => chargeSpecifications.create(pool, t, input),
     updateChargeSpecification: (t: string, id: string, input: Record<string, unknown>) =>
         orNotFound('Charge specification', id, chargeSpecifications.update(pool, t, id, input)),
+    deleteChargeSpecification: (t: string, id: string) => removeOrNotFound('Charge specification', id, chargeSpecifications.remove(pool, t, id)),
 
     // ---- service specifications --------------------------------------------------------------------
     listServiceSpecifications: (t: string) => serviceSpecifications.list(pool, t),
     createServiceSpecification: (t: string, input: Record<string, unknown>) => serviceSpecifications.create(pool, t, input),
     updateServiceSpecification: (t: string, id: string, input: Record<string, unknown>) =>
         orNotFound('Service specification', id, serviceSpecifications.update(pool, t, id, input)),
+    deleteServiceSpecification: (t: string, id: string) => removeOrNotFound('Service specification', id, serviceSpecifications.remove(pool, t, id)),
 
     // ---- markets -----------------------------------------------------------------------------------
     listMarkets: (t: string) => markets.list(pool, t),
@@ -77,6 +88,7 @@ export const referenceDataService = {
             return orNotFound('Market', id, markets.update(tx, t, id, input));
         });
     },
+    deleteMarket: (t: string, id: string) => removeOrNotFound('Market', id, markets.remove(pool, t, id)),
     currencies: () => referenceRepository.currencies(pool),
     upsertCurrency: (code: string, name: string) => referenceRepository.upsertCurrency(pool, code, name),
 
@@ -89,6 +101,7 @@ export const referenceDataService = {
         }
         return orNotFound('Category', id, categories.update(pool, t, id, input));
     },
+    deleteCategory: (t: string, id: string) => removeOrNotFound('Category', id, categories.remove(pool, t, id)),
 
     // ---- policies ----------------------------------------------------------------------------------
     listPolicySchemas: (t: string) => policySchemas.list(pool, t),
@@ -109,12 +122,19 @@ export const referenceDataService = {
         validatePolicyRule(input.rule_json, schema.schema_json);
         return policyRules.update(pool, t, id, input);
     },
+    deletePolicyRule: (t: string, id: string) => removeOrNotFound('Policy rule', id, policyRules.remove(pool, t, id)),
 
     // ---- tax & journal -----------------------------------------------------------------------------
     listTaxConfigurations: (t: string) => taxConfigurations.list(pool, t),
     createTaxConfiguration: (t: string, input: Record<string, unknown>) => taxConfigurations.create(pool, t, input),
+    updateTaxConfiguration: (t: string, id: string, input: Record<string, unknown>) =>
+        orNotFound('Tax configuration', id, taxConfigurations.update(pool, t, id, input)),
+    deleteTaxConfiguration: (t: string, id: string) => removeOrNotFound('Tax configuration', id, taxConfigurations.remove(pool, t, id)),
     listJournalConfigurations: (t: string) => journalConfigurations.list(pool, t),
     createJournalConfiguration: (t: string, input: Record<string, unknown>) => journalConfigurations.create(pool, t, input),
+    updateJournalConfiguration: (t: string, id: string, input: Record<string, unknown>) =>
+        orNotFound('GL account', id, journalConfigurations.update(pool, t, id, input)),
+    deleteJournalConfiguration: (t: string, id: string) => removeOrNotFound('GL account', id, journalConfigurations.remove(pool, t, id)),
     chargeFinancials: (t: string) => referenceRepository.chargeFinancials(pool, t),
     mapTax: (t: string, chargeId: string, taxId: string) => referenceRepository.mapTax(pool, t, chargeId, taxId),
     async unmapTax(t: string, chargeId: string, taxId: string) {

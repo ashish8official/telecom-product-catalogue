@@ -5,35 +5,40 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Catalogue Admin</title>
     <link rel="stylesheet" href="/assets/ui.css">
+    <!-- Loaded in <head> so the saved theme applies before the first paint. -->
+    <script src="/assets/lib.js"></script>
 </head>
 <body>
     <header class="topbar">
         <div class="brand">
             <div class="brand-mark" aria-hidden="true">PC</div>
-            <div>
-                <h1>Product Catalogue Admin</h1>
-                <div class="small muted">Internal configuration console</div>
+            <div class="brand-text">
+                <h1>Product Catalogue</h1>
+                <div class="small muted">Administration</div>
             </div>
         </div>
         <div class="spacer"></div>
-        <div class="row" id="session-bar"></div>
-        <a class="btn small" href="/viewer/" target="_blank" rel="noopener">Open TMF620 viewer ↗</a>
+        <div class="topbar-actions">
+            <div id="topbar-tools" class="row"></div>
+            <div id="session-bar"></div>
+            <a class="btn ghost" href="/viewer/" target="_blank" rel="noopener">Open catalogue viewer</a>
+        </div>
     </header>
     <div class="shell">
         <nav class="sidenav" id="nav" aria-label="Sections">
+            <a href="#/" data-route="overview">Overview</a>
             <div class="group">Catalogue</div>
-            <a href="#/catalogues" data-route="catalogues">Catalogues &amp; versions</a>
+            <a href="#/catalogues" data-route="catalogues">Catalogues</a>
             <a href="#/simulator" data-route="simulator">Price simulator</a>
             <div class="group">Reference data</div>
-            <a href="#/specifications" data-route="specifications">Specifications</a>
-            <a href="#/markets" data-route="markets">Markets &amp; currencies</a>
-            <a href="#/policies" data-route="policies">Policies</a>
-            <a href="#/finance" data-route="finance">Tax &amp; GL</a>
+            <a href="#/specifications" data-route="specifications">Products &amp; charges</a>
+            <a href="#/markets" data-route="markets">Markets</a>
+            <a href="#/policies" data-route="policies">Eligibility rules</a>
+            <a href="#/finance" data-route="finance">Tax &amp; accounting</a>
             <a href="#/categories" data-route="categories">Categories</a>
         </nav>
         <main id="view" tabindex="-1"></main>
     </div>
-    <script src="/assets/lib.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

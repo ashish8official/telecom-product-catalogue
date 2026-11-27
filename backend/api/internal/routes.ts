@@ -254,6 +254,8 @@ const chargeInput = z
         charge_period: z.enum(['DAY', 'WEEK', 'MONTH', 'QUARTER', 'YEAR']).nullable().optional(),
     })
     .strict();
+del('/product-specifications/:id', (req) => ref.deleteProductSpecification(t(req), id(req)));
+
 get('/charge-specifications', (req) => ref.listChargeSpecifications(t(req)));
 post('/charge-specifications', (req) => ref.createChargeSpecification(t(req), parse(chargeInput, req.body)));
 patch('/charge-specifications/:id', (req) =>
@@ -261,11 +263,15 @@ patch('/charge-specifications/:id', (req) =>
 );
 
 const serviceInput = z.object({ spec_code: code, spec_name: name, characteristics: z.record(z.unknown()).nullable().optional() }).strict();
+del('/charge-specifications/:id', (req) => ref.deleteChargeSpecification(t(req), id(req)));
+
 get('/service-specifications', (req) => ref.listServiceSpecifications(t(req)));
 post('/service-specifications', (req) => ref.createServiceSpecification(t(req), parse(serviceInput, req.body)));
 patch('/service-specifications/:id', (req) =>
     ref.updateServiceSpecification(t(req), id(req), parse(serviceInput.omit({ spec_code: true }).partial().strict(), req.body))
 );
+
+del('/service-specifications/:id', (req) => ref.deleteServiceSpecification(t(req), id(req)));
 
 // ---- markets & currencies ---------------------------------------------------------------------------
 const marketInput = z
@@ -283,6 +289,7 @@ const marketInput = z
 get('/markets', (req) => ref.listMarkets(t(req)));
 post('/markets', (req) => ref.createMarket(t(req), parse(marketInput, req.body)));
 patch('/markets/:id', (req) => ref.updateMarket(t(req), id(req), parse(marketInput.omit({ market_code: true }).partial().strict(), req.body)));
+del('/markets/:id', (req) => ref.deleteMarket(t(req), id(req)));
 get('/currencies', () => ref.currencies());
 put('/currencies/:code', (req) =>
     ref.upsertCurrency(parse(currencyCode, req.params.code), parse(z.object({ currency_name: name }).strict(), req.body).currency_name)
@@ -295,6 +302,8 @@ patch('/categories/:id', (req) =>
     ref.updateCategory(t(req), id(req), parse(z.object({ name, parent_category_id: uuid.nullable() }).partial().strict(), req.body))
 );
 
+del('/categories/:id', (req) => ref.deleteCategory(t(req), id(req)));
+
 // ---- policies -----------------------------------------------------------------------------------------
 get('/policy-schemas', (req) => ref.listPolicySchemas(t(req)));
 post('/policy-schemas', (req) =>
@@ -303,28 +312,25 @@ post('/policy-schemas', (req) =>
 get('/policy-rules', (req) => ref.listPolicyRules(t(req)));
 post('/policy-rules', (req) => ref.createPolicyRule(t(req), parse(z.object({ schema_id: uuid, rule_json: z.record(z.unknown()) }).strict(), req.body)));
 patch('/policy-rules/:id', (req) => ref.updatePolicyRule(t(req), id(req), parse(z.object({ rule_json: z.record(z.unknown()) }).strict(), req.body)));
+del('/policy-rules/:id', (req) => ref.deletePolicyRule(t(req), id(req)));
 
 // ---- tax & journal ------------------------------------------------------------------------------------
 get('/tax-configurations', (req) => ref.listTaxConfigurations(t(req)));
-post('/tax-configurations', (req) =>
-    ref.createTaxConfiguration(
-        t(req),
-        parse(
-            z
-                .object({
-                    tax_name: name,
-                    tax_rate: amount.refine((v) => Number(v) >= 0 && Number(v) <= 100, 'must be between 0 and 100'),
-                    market_master_id: uuid.nullable().optional(),
-                })
-                .strict(),
-            req.body
-        )
-    )
-);
+const taxInput = z
+    .object({
+        tax_name: name,
+        tax_rate: amount.refine((v) => Number(v) >= 0 && Number(v) <= 100, 'must be between 0 and 100'),
+        market_master_id: uuid.nullable().optional(),
+    })
+    .strict();
+post('/tax-configurations', (req) => ref.createTaxConfiguration(t(req), parse(taxInput, req.body)));
+patch('/tax-configurations/:id', (req) => ref.updateTaxConfiguration(t(req), id(req), parse(taxInput.partial().strict(), req.body)));
+del('/tax-configurations/:id', (req) => ref.deleteTaxConfiguration(t(req), id(req)));
 get('/journal-configurations', (req) => ref.listJournalConfigurations(t(req)));
-post('/journal-configurations', (req) =>
-    ref.createJournalConfiguration(t(req), parse(z.object({ gl_code: z.string().trim().min(1).max(255), gl_description: z.string().max(255).nullable().optional() }).strict(), req.body))
-);
+const journalInput = z.object({ gl_code: z.string().trim().min(1).max(255), gl_description: z.string().max(255).nullable().optional() }).strict();
+post('/journal-configurations', (req) => ref.createJournalConfiguration(t(req), parse(journalInput, req.body)));
+patch('/journal-configurations/:id', (req) => ref.updateJournalConfiguration(t(req), id(req), parse(journalInput.partial().strict(), req.body)));
+del('/journal-configurations/:id', (req) => ref.deleteJournalConfiguration(t(req), id(req)));
 get('/charge-financials', (req) => ref.chargeFinancials(t(req)));
 post('/charge-specifications/:id/taxes', (req) => ref.mapTax(t(req), id(req), parse(z.object({ tax_configuration_id: uuid }).strict(), req.body).tax_configuration_id));
 del('/charge-specifications/:id/taxes/:taxId', (req) => ref.unmapTax(t(req), id(req), id(req, 'taxId')));

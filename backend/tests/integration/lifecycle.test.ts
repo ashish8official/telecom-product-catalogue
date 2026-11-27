@@ -183,3 +183,58 @@ describe('price overrides', () => {
         expect(after.find((o: any) => o.id === open.id).effective_to).not.toBeNull();
     });
 });
+
+describe('reference data: update and delete', () => {
+    const tenant = newTenant();
+    let fx: Awaited<ReturnType<typeof buildDraftCatalogue>>;
+    beforeAll(async () => {
+        fx = await buildDraftCatalogue(tenant);
+    });
+    afterAll(() => dropTenant(tenant));
+
+    it('renames, re-parents and deletes categories, refusing to delete a parent', async () => {
+        const parent = fx.ok(await fx.api.post(`${API}/categories`, { name: 'Consumer' }));
+        const child = fx.ok(await fx.api.post(`${API}/categories`, { name: 'Tets', parent_category_id: parent.id }));
+        const renamed = await fx.api.patch(`${API}/categories/${child.id}`, { name: 'Test' });
+        expect(renamed.status).toBe(200);
+        expect(renamed.body.name).toBe('Test');
+        expect((await fx.api.delete(`${API}/categories/${parent.id}`)).status).toBe(409);
+        fx.ok(await fx.api.post(`${API}/offerings/${fx.offering.id}/categories`, { category_id: child.id }));
+        expect((await fx.api.delete(`${API}/categories/${child.id}`)).status).toBe(204);
+        const offering = fx.ok(await fx.api.get(`${API}/offerings/${fx.offering.id}`), 200);
+        expect(offering.categories).toEqual([]);
+        expect((await fx.api.delete(`${API}/categories/${parent.id}`)).status).toBe(204);
+        expect((await fx.api.delete(`${API}/categories/${parent.id}`)).status).toBe(404);
+    });
+
+    it('refuses to delete a charge, product or market that an offering uses', async () => {
+        expect((await fx.api.delete(`${API}/charge-specifications/${fx.charge.id}`)).status).toBe(409);
+        expect((await fx.api.delete(`${API}/product-specifications/${fx.spec.id}`)).status).toBe(409);
+        expect((await fx.api.delete(`${API}/markets/${fx.markets.country.id}`)).status).toBe(409);
+        const unused = fx.ok(await fx.api.post(`${API}/charge-specifications`, { charge_code: 'OT_UNUSED', charge_name: 'Unused' }));
+        expect((await fx.api.delete(`${API}/charge-specifications/${unused.id}`)).status).toBe(204);
+    });
+
+    it('updates and deletes taxes and GL accounts', async () => {
+        const tax = fx.ok(await fx.api.post(`${API}/tax-configurations`, { tax_name: 'VAT', tax_rate: '20' }));
+        const updated = await fx.api.patch(`${API}/tax-configurations/${tax.id}`, { tax_rate: '17.5', market_master_id: fx.markets.country.id });
+        expect(updated.status).toBe(200);
+        expect(Number(updated.body.tax_rate)).toBe(17.5);
+        expect((await fx.api.patch(`${API}/tax-configurations/${tax.id}`, { tax_rate: '120' })).status).toBe(400);
+        fx.ok(await fx.api.post(`${API}/charge-specifications/${fx.charge.id}/taxes`, { tax_configuration_id: tax.id }));
+        expect((await fx.api.delete(`${API}/tax-configurations/${tax.id}`)).status).toBe(204);
+
+        const gl = fx.ok(await fx.api.post(`${API}/journal-configurations`, { gl_code: '4000', gl_description: 'Revenue' }));
+        expect(fx.ok(await fx.api.patch(`${API}/journal-configurations/${gl.id}`, { gl_description: 'Service revenue' }), 200).gl_description).toBe('Service revenue');
+        expect((await fx.api.delete(`${API}/journal-configurations/${gl.id}`)).status).toBe(204);
+    });
+
+    it('freezes definitions used by a released version but allows their lifecycle status', async () => {
+        await fx.api.post(`${API}/versions/${fx.version.id}/transition`, { status: 'APPROVED' });
+        await fx.api.post(`${API}/versions/${fx.version.id}/transition`, { status: 'RELEASED' });
+        const rename = await fx.api.patch(`${API}/charge-specifications/${fx.charge.id}`, { charge_name: 'Renamed' });
+        expect(rename.status).toBe(409);
+        expect(rename.body.error.message).toMatch(/frozen/);
+        expect((await fx.api.patch(`${API}/product-specifications/${fx.spec.id}`, { status: 'RETIRED' })).status).toBe(200);
+    });
+});

@@ -4,7 +4,8 @@
     'use strict';
 
     const SEED_TENANTS = [
-        { id: '17000000-0000-4000-a000-000000000000', label: 'Afrindia Telecom (demo)' },
+        { id: '17000000-0000-4000-a000-000000000000', label: 'Africa Telecom (demo)' },
+        { id: '37000000-0000-4000-a000-000000000000', label: 'India Telecom (demo)' },
         { id: '27000000-0000-4000-a000-000000000000', label: 'Northwind Mobile (demo)' },
     ];
 
@@ -89,15 +90,39 @@
         setApiKey: (v) => store.set('catalogue.apiKey', v),
     };
 
+    /** Whether the server requires API keys. Learned once from the public /api/auth-mode endpoint. */
+    let authMode = null;
+    async function loadAuthMode() {
+        if (authMode) return authMode;
+        try {
+            const res = await fetch('/api/auth-mode', { headers: { Accept: 'application/json' } });
+            authMode = res.ok ? await res.json() : { apiKeysRequired: false };
+        } catch {
+            authMode = { apiKeysRequired: false };
+        }
+        return authMode;
+    }
+
     async function request(method, url, body, extraHeaders) {
+        const mode = await loadAuthMode();
         const headers = { Accept: 'application/json', ...(extraHeaders || {}) };
-        const key = session.apiKey();
-        if (key) headers['x-api-key'] = key;
-        else headers['x-tenant-id'] = session.tenantId();
+        // With keys required, the key alone identifies the tenant. Without keys, the tenant header does
+        // (a stored key would only be ignored by the server, so it is not sent).
+        if (mode.apiKeysRequired) {
+            const key = session.apiKey();
+            if (key) headers['x-api-key'] = key;
+        } else {
+            headers['x-tenant-id'] = session.tenantId();
+        }
         if (body !== undefined) headers['Content-Type'] = 'application/json';
         let res;
         try {
-            res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+            busy(+1);
+            try {
+                res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+            } finally {
+                busy(-1);
+            }
         } catch (err) {
             throw new ApiError(0, 'The API is not reachable. Is the server running?');
         }
@@ -132,8 +157,11 @@
     function money(value, currency) {
         if (value === null || value === undefined) return '—';
         const n = Number(value);
+        // Two decimals for display; tiny unit prices (e.g. 0.0015 per MB) keep the precision they need.
+        // The engine itself always works with the full NUMERIC(16,6) value.
+        const small = Number.isFinite(n) && n !== 0 && Math.abs(n) < 1;
         const formatted = Number.isFinite(n)
-            ? n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })
+            ? n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: small ? 6 : 2 })
             : String(value);
         return currency ? `${formatted} ${currency}` : formatted;
     }
@@ -144,10 +172,101 @@
         return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
     }
 
+    // ---- plain-language vocabulary -------------------------------------------------------------------
+    // The engine stores machine values (RECURRING, ONE_TIME …). People should never have to read them.
+
+    const LABELS = {
+        status: { DRAFT: 'Draft', APPROVED: 'Approved', RELEASED: 'Released', RETIRED: 'Retired', ACTIVE: 'Active', OBSOLETE: 'Obsolete' },
+        offeringType: { BASE: 'Base plan', ADDON: 'Add-on', BUNDLE: 'Bundle', STANDALONE: 'Standalone' },
+        serviceType: { PREPAID: 'Prepaid', POSTPAID: 'Postpaid', BOTH: 'Prepaid & postpaid' },
+        chargeType: { RECURRING: 'Recurring', ONE_TIME: 'One-time', USAGE: 'Usage-based' },
+        period: { DAY: 'Daily', WEEK: 'Weekly', MONTH: 'Monthly', QUARTER: 'Quarterly', YEAR: 'Yearly' },
+        perPeriod: { DAY: 'day', WEEK: 'week', MONTH: 'month', QUARTER: 'quarter', YEAR: 'year' },
+        calc: { FLAT: 'Fixed amount', PERCENTAGE: 'Percentage of earlier charges' },
+        stacking: { ADDITIVE: 'Adds to other charges', OVERRIDE: 'Replaces lower-priority charges' },
+        relationship: { REQUIRES: 'Requires', EXCLUDES: 'Cannot be combined with', UPGRADE: 'Upgrades to' },
+        restriction: { EXCLUDE: 'Not sold here', INCLUDE: 'Sold here (exception)' },
+        scope: { SUBSCRIBER: 'Subscriber', ACCOUNT: 'Account', MARKET: 'Market' },
+        source: { SUBSCRIBER: 'Subscriber price', ACCOUNT: 'Account price', MARKET: 'Market price', CATALOGUE_RATE: 'List price' },
+        marketType: { GROUP: 'Group', COUNTRY: 'Country', REGION: 'Region', CITY: 'City', ZONE: 'Zone' },
+        taxLevel: { SPECIFIC_MARKET: 'this market', PARENT_MARKET: 'parent market', GENERIC: 'all markets' },
+        // TMF620 vocabulary, for the viewer
+        tmfRelationship: { requires: 'Requires', excludes: 'Cannot be combined with', upgradeTo: 'Upgrades to' },
+    };
+
+    const titleCase = (v) =>
+        String(v ?? '')
+            .toLowerCase()
+            .replace(/_/g, ' ')
+            .replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+
+    /** label('chargeType', 'ONE_TIME') → 'One-time' */
+    function label(group, value) {
+        if (value === null || value === undefined || value === '') return '—';
+        return (LABELS[group] && LABELS[group][value]) || titleCase(value);
+    }
+
+    /** Select options for a vocabulary group, in the order given (or the group's own order). */
+    function options(group, values) {
+        return (values || Object.keys(LABELS[group])).map((v) => ({ value: v, label: label(group, v) }));
+    }
+
+    /** 'Recurring · monthly', 'One-time', 'Usage-based' */
+    function chargeKind(c) {
+        return c.charge_type === 'RECURRING' && c.charge_period
+            ? `${label('chargeType', c.charge_type)} · ${label('period', c.charge_period).toLowerCase()}`
+            : label('chargeType', c.charge_type);
+    }
+
+    /** Abbreviations that must stay in capitals when codes are turned into words. */
+    const ACRONYMS = { kyc: 'KYC', gst: 'GST', vat: 'VAT', sim: 'SIM', sms: 'SMS', ip: 'IP', id: 'ID', apn: 'APN', b2b: 'B2B', b2c: 'B2C', iot: 'IoT', m2m: 'M2M', sme: 'SME', '5g': '5G', '4g': '4G', lte: 'LTE', volte: 'VoLTE' };
+    const fixAcronyms = (text) => text.replace(/\b[a-z0-9]+\b/gi, (w) => ACRONYMS[w.toLowerCase()] || w);
+
+    /** account_category / accountCategory → 'Account category' (sentence case). */
+    const humanKey = (k) => {
+        const s = String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
+        return fixAcronyms(s.charAt(0).toUpperCase() + s.slice(1));
+    };
+
+    /** B2B_ELIGIBILITY → 'B2B eligibility'; ordinary names are left as they are. */
+    function prettyName(name) {
+        const s = String(name ?? '');
+        if (!/^[A-Z0-9_]+$/.test(s)) return s;
+        return s
+            .split('_')
+            .filter(Boolean)
+            .map((w, i) => (/\d/.test(w) ? w : ACRONYMS[w.toLowerCase()] || (i === 0 ? w.charAt(0) + w.slice(1).toLowerCase() : w.toLowerCase())))
+            .join(' ');
+    }
+    const humanValue = (v) => (typeof v === 'string' && /^[A-Z]{2,3}$/.test(v) ? v : typeof v === 'string' && /^[A-Z0-9_]+$/.test(v) ? titleCase(v) : Array.isArray(v) ? v.map(humanValue).join(', ') : typeof v === 'object' && v !== null ? Object.entries(v).map(([k, x]) => `${humanKey(k)} ${humanValue(x)}`).join(', ') : String(v));
+
+    /** {"account_category":"CORPORATE"} → 'Account category is Corporate' */
+    function describeRule(rule) {
+        if (!rule || typeof rule !== 'object') return String(rule ?? '—');
+        const parts = Object.entries(rule).map(([k, v]) => {
+            if (k === 'time_window' && v && typeof v === 'object') return `Between ${v.start} and ${v.end} (market local time)`;
+            return `${humanKey(k)} is ${humanValue(v)}`;
+        });
+        return parts.length ? parts.join('; ') : 'No conditions';
+    }
+
+    /** JSON Schema → short list of the fields it allows. */
+    function describeSchema(schema) {
+        const props = (schema && schema.properties) || {};
+        const required = new Set((schema && schema.required) || []);
+        const fields = Object.entries(props).map(([k, p]) => {
+            const kind = p.enum ? `one of ${p.enum.map(humanValue).join(', ')}` : p.type || 'any value';
+            return `${humanKey(k)}: ${kind}${required.has(k) ? ' (required)' : ''}`;
+        });
+        return fields.length ? fields : ['Any fields'];
+    }
+
     function statusBadge(status) {
-        const s = String(status || '').toLowerCase();
-        const cls = { draft: 'draft', approved: 'approved', released: 'released', retired: 'retired', 'in design': 'draft', 'in test': 'approved', launched: 'released' }[s] || '';
-        return h(`span.badge${cls ? '.' + cls : ''}`, status);
+        const raw = String(status || '');
+        const s = raw.toLowerCase();
+        const cls = { draft: 'draft', approved: 'approved', released: 'released', retired: 'retired', active: 'ok', 'in design': 'draft', 'in test': 'approved', launched: 'released' }[s] || '';
+        const text = LABELS.status[raw] || (s === 'launched' ? 'Available' : s === 'in design' ? 'In design' : titleCase(raw));
+        return h(`span.badge${cls ? '.' + cls : ''}`, text);
     }
 
     /** Reads a <form> into an object; empty strings become undefined; data-type="number|bool|json" coerces. */
@@ -170,8 +289,13 @@
         return out;
     }
 
+    let fieldSeq = 0;
+    /** A labelled form field; the label is tied to the control so screen readers announce it. */
     function field(labelText, control, opts = {}) {
-        return h(`div.field${opts.wide ? '.wide' : ''}`, h('label', labelText), control);
+        const isControl = control instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(control.tagName);
+        if (isControl && !control.id) control.id = `f${++fieldSeq}`;
+        const label = isControl ? h('label', { for: control.id }, labelText) : h('label', labelText);
+        return h(`div.field${opts.wide ? '.wide' : ''}`, labelText ? label : null, control);
     }
 
     function select(name, options, opts = {}) {
@@ -185,5 +309,319 @@
         return el;
     }
 
-    window.Catalogue = { SEED_TENANTS, store, h, append, clear, toast, request, ApiError, errorText, money, date, statusBadge, formValues, field, select, session };
+    // ---- in-page dialogs (browser prompt/confirm popups are blocked in embedded browsers) ----------
+
+    /**
+     * Opens a modal <dialog>. `actions` are buttons; resolves with the clicked action's value,
+     * or null when dismissed (Esc / Cancel).
+     */
+    function openDialog({ title, body, actions }) {
+        return new Promise((resolve) => {
+            const dlg = h('dialog.modal', { 'aria-label': title });
+            const footer = h('div.modal-actions');
+            let settled = false;
+            const finish = (value) => {
+                if (settled) return;
+                settled = true;
+                dlg.close();
+                dlg.remove();
+                resolve(value);
+            };
+            for (const a of actions) {
+                const btn = h(`button.btn${a.primary ? '.primary' : ''}${a.danger ? '.danger' : ''}${a.solid ? '.solid' : ''}`, { type: a.submit ? 'submit' : 'button' }, a.label);
+                if (!a.submit) btn.addEventListener('click', async () => finish(a.value === undefined ? null : typeof a.value === 'function' ? await a.value() : a.value));
+                footer.appendChild(btn);
+            }
+            const formEl = h('form.modal-body', { method: 'dialog' }, h('h3', title), body, footer);
+            formEl.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const submit = actions.find((a) => a.submit);
+                if (!submit) return;
+                const value = typeof submit.value === 'function' ? await submit.value() : submit.value;
+                if (value !== undefined) finish(value); // undefined keeps the dialog open (e.g. validation failed)
+            });
+            dlg.appendChild(formEl);
+            dlg.addEventListener('cancel', (e) => {
+                e.preventDefault();
+                finish(null);
+            });
+            document.body.appendChild(dlg);
+            dlg.showModal();
+            // Focus the first field, or else Cancel, so Enter never confirms a destructive action by accident.
+            const first = dlg.querySelector('input, select, textarea') || footer.firstChild;
+            if (first) first.focus();
+        });
+    }
+
+    function confirmDialog(message, { title = 'Please confirm', confirmLabel = 'Confirm', danger = false } = {}) {
+        return openDialog({
+            title,
+            body: h('p', message),
+            actions: [
+                { label: 'Cancel', value: false },
+                { label: confirmLabel, primary: !danger, danger, solid: danger, value: true, submit: true },
+            ],
+        }).then((v) => v === true);
+    }
+
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const tenantLabel = (id) => (SEED_TENANTS.find((t) => t.id === id) || { label: `${id.slice(0, 8)}…` }).label;
+
+    /**
+     * The "connection" control in the top bar: one compact button showing who the UI acts as, opening
+     * a dialog to change tenant (development mode) or API key (when the server requires keys).
+     * `validate()` is called after a change and should throw if the new connection does not work.
+     */
+    async function mountConnection(host, { onChange, validate }) {
+        const mode = await loadAuthMode();
+        const render = () => {
+            clear(host);
+            const label = mode.apiKeysRequired
+                ? session.apiKey() ? `API key ••••${session.apiKey().slice(-4)}` : 'Sign in with API key'
+                : tenantLabel(session.tenantId());
+            const btn = h('button.btn.connection', { type: 'button', title: 'Change tenant or API key', 'aria-label': `Connection: ${label}` },
+                h('span.dot', { class: mode.apiKeysRequired && !session.apiKey() ? 'off' : 'on' }), h('span.label', label), h('span.caret', { 'aria-hidden': 'true' }, '▾'));
+            btn.addEventListener('click', open);
+            host.appendChild(btn);
+        };
+
+        async function open() {
+            const error = h('div.callout.danger.hidden', { role: 'alert' });
+            const showError = (msg) => {
+                error.textContent = msg;
+                error.classList.remove('hidden');
+            };
+            let body;
+            let readValue;
+            if (mode.apiKeysRequired) {
+                const keyInput = h('input', { type: 'password', name: 'apiKey', autocomplete: 'off', value: session.apiKey(), placeholder: 'Paste your API key' });
+                body = h('div.stack',
+                    h('p.muted', 'This server requires an API key. The key decides which tenant you see and whether you can make changes.'),
+                    field('API key', keyInput), error);
+                readValue = () => ({ apiKey: keyInput.value.trim() });
+            } else {
+                const known = [...SEED_TENANTS];
+                if (!known.some((t) => t.id === session.tenantId())) known.push({ id: session.tenantId(), label: session.tenantId() });
+                const sel = select('tenant', [...known.map((t) => ({ value: t.id, label: t.label })), { value: '__custom', label: 'Other tenant (enter UUID)…' }], { value: session.tenantId() });
+                const custom = h('input', { name: 'customTenant', placeholder: '00000000-0000-4000-a000-000000000000', autocomplete: 'off' });
+                const customField = h('div.hidden', field('Tenant UUID', custom));
+                sel.addEventListener('change', () => {
+                    customField.classList.toggle('hidden', sel.value !== '__custom');
+                    if (sel.value === '__custom') custom.focus();
+                });
+                body = h('div.stack',
+                    h('p.muted', 'This server runs in development mode without API keys, so you choose the tenant here. Configure API_KEYS on the server before sharing it.'),
+                    field('Tenant', sel), customField, error);
+                readValue = () => ({ tenantId: sel.value === '__custom' ? custom.value.trim() : sel.value });
+            }
+
+            const result = await openDialog({
+                title: 'Connection',
+                body,
+                actions: [
+                    { label: 'Cancel', value: null },
+                    ...(mode.apiKeysRequired && session.apiKey() ? [{ label: 'Sign out', danger: true, value: () => ({ apiKey: '' }) }] : []),
+                    {
+                        label: 'Save',
+                        primary: true,
+                        submit: true,
+                        value: async () => {
+                            const v = readValue();
+                            if (v.tenantId !== undefined && !UUID_RE.test(v.tenantId)) {
+                                showError('Enter a tenant UUID such as 17000000-0000-4000-a000-000000000000.');
+                                return undefined;
+                            }
+                            if (v.apiKey !== undefined && v.apiKey === '') {
+                                showError('Paste an API key.');
+                                return undefined;
+                            }
+                            const previous = { tenantId: session.tenantId(), apiKey: session.apiKey() };
+                            if (v.tenantId) session.setTenantId(v.tenantId);
+                            if (v.apiKey !== undefined) session.setApiKey(v.apiKey);
+                            try {
+                                if (validate) await validate();
+                            } catch (err) {
+                                session.setTenantId(previous.tenantId);
+                                session.setApiKey(previous.apiKey);
+                                showError(err.status === 401 ? 'That API key was not accepted.' : errorText(err));
+                                return undefined;
+                            }
+                            return v;
+                        },
+                    },
+                ],
+            });
+            if (result && result.apiKey === '') session.setApiKey('');
+            if (result) {
+                render();
+                onChange();
+            }
+        }
+
+        render();
+    }
+
+    // ---- icons (inline SVG, stroke style, no external assets) -------------------------------------------
+
+    const ICONS = {
+        search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        chevron: '<path d="m6 9 6 6 6-6"/>',
+        copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+        check: '<path d="m5 12 5 5L20 7"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+        moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/>',
+        monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+        keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+        catalogue: '<path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4Z"/><path d="M8 4v16"/>',
+        tag: '<path d="M3 12V4h8l9 9-8 8Z"/><circle cx="7.5" cy="7.5" r="1"/>',
+        globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+        calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
+        layers: '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
+        arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+        box: '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    };
+    function icon(name, extraClass) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('class', `icon${extraClass ? ' ' + extraClass : ''}`);
+        svg.setAttribute('aria-hidden', 'true');
+        svg.innerHTML = ICONS[name] || ''; // trusted, static markup only
+        return svg;
+    }
+
+    // ---- global progress for slow requests --------------------------------------------------------------
+
+    let inflight = 0;
+    let busyTimer = null;
+    function busy(delta) {
+        inflight = Math.max(0, inflight + delta);
+        if (!document.getElementById('progress') && document.body) document.body.appendChild(h('div', { id: 'progress', 'aria-hidden': 'true' }));
+        if (inflight > 0 && !busyTimer) {
+            // Only show for requests slower than 250 ms, so fast pages never flicker.
+            busyTimer = setTimeout(() => document.documentElement.classList.toggle('busy', inflight > 0), 250);
+        } else if (inflight === 0) {
+            clearTimeout(busyTimer);
+            busyTimer = null;
+            document.documentElement.classList.remove('busy');
+        }
+    }
+
+    // ---- theme: system (default), light or dark ---------------------------------------------------------
+
+    const THEMES = ['system', 'light', 'dark'];
+    const theme = {
+        get: () => (THEMES.includes(store.get('ui.theme', 'system')) ? store.get('ui.theme', 'system') : 'system'),
+        apply() {
+            const t = theme.get();
+            if (t === 'system') document.documentElement.removeAttribute('data-theme');
+            else document.documentElement.setAttribute('data-theme', t);
+        },
+        set(t) {
+            store.set('ui.theme', t === 'system' ? null : t);
+            theme.apply();
+        },
+    };
+    theme.apply(); // runs from <head>, before the page paints
+
+    function themeButton() {
+        const meta = { system: ['monitor', 'Theme: system'], light: ['sun', 'Theme: light'], dark: ['moon', 'Theme: dark'] };
+        const btn = h('button.btn.ghost.icon-only', { type: 'button' });
+        const paint = () => {
+            const [ic, text] = meta[theme.get()];
+            clear(btn).appendChild(icon(ic));
+            btn.title = `${text} (click to change)`;
+            btn.setAttribute('aria-label', text);
+        };
+        btn.addEventListener('click', () => {
+            theme.set(THEMES[(THEMES.indexOf(theme.get()) + 1) % THEMES.length]);
+            paint();
+            toast(meta[theme.get()][1]);
+        });
+        paint();
+        return btn;
+    }
+
+    // ---- keyboard shortcuts ---------------------------------------------------------------------------
+
+    const shortcutList = [];
+    const isTyping = (e) => {
+        const t = e.target;
+        return t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    };
+    /** shortcut('/', 'Search this page', fn) or shortcut('mod+k', …). Ignored while typing (except mod+…). */
+    function shortcut(combo, description, fn, display) {
+        shortcutList.push({ combo, description, display: display || combo });
+        document.addEventListener('keydown', (e) => {
+            const mod = e.ctrlKey || e.metaKey;
+            const [needMod, key] = combo.startsWith('mod+') ? [true, combo.slice(4)] : [false, combo];
+            if (needMod !== mod || e.altKey) return;
+            if (!needMod && isTyping(e)) return;
+            if (e.key.toLowerCase() !== key.toLowerCase()) return;
+            if (document.querySelector('dialog[open]') && !needMod) return;
+            e.preventDefault();
+            fn(e);
+        });
+    }
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
+    const keyLabel = (combo) => combo.split('+').map((k) => (k === 'mod' ? (isMac ? '⌘' : 'Ctrl') : k.length === 1 ? k.toUpperCase() : k));
+    function showShortcuts() {
+        openDialog({
+            title: 'Keyboard shortcuts',
+            body: h('dl.shortcut-list', shortcutList.flatMap((s) => [h('dt', s.description), h('dd', keyLabel(s.display).map((k) => h('kbd', k)))])),
+            actions: [{ label: 'Close', primary: true, value: null }],
+        });
+    }
+    shortcut('?', 'Show keyboard shortcuts', showShortcuts);
+
+    // ---- clipboard ---------------------------------------------------------------------------------------
+
+    async function copyText(text) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch {
+            const ta = h('textarea', { 'aria-hidden': 'true' }, text);
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            ta.remove();
+            return ok;
+        }
+    }
+    function copyButton(text, labelText = 'Copy ID') {
+        const btn = h('button.btn.small', { type: 'button', title: text }, icon('copy'), labelText);
+        btn.addEventListener('click', async () => {
+            const ok = await copyText(text);
+            clear(btn).append(icon(ok ? 'check' : 'copy'), ok ? 'Copied' : 'Copy failed');
+            btn.classList.toggle('copied', ok);
+            setTimeout(() => {
+                clear(btn).append(icon('copy'), labelText);
+                btn.classList.remove('copied');
+            }, 1600);
+        });
+        return btn;
+    }
+
+    /** A search input with an icon; calls onInput(value) as the user types. */
+    function filterBox(placeholder, onInput, attrs = {}) {
+        const input = h('input', { type: 'search', placeholder, 'aria-label': placeholder, autocomplete: 'off', ...attrs });
+        input.addEventListener('input', () => onInput(input.value.trim().toLowerCase()));
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && input.value) {
+                e.stopPropagation();
+                input.value = '';
+                onInput('');
+            }
+        });
+        return h('div.filter-box', icon('search'), input);
+    }
+
+    window.Catalogue = {
+        SEED_TENANTS, store, h, append, clear, toast, request, ApiError, errorText, money, date, statusBadge, formValues, field, select,
+        session, openDialog, confirmDialog, mountConnection, loadAuthMode, label, options, chargeKind, describeRule, describeSchema, titleCase, prettyName,
+        icon, theme, themeButton, shortcut, showShortcuts, copyText, copyButton, filterBox,
+    };
 })();

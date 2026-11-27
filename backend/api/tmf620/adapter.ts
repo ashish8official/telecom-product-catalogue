@@ -54,6 +54,7 @@ const PERIOD: Record<string, string> = { DAY: 'day', WEEK: 'week', MONTH: 'month
 const PERIOD_LENGTH: Record<string, number> = { DAY: 1, WEEK: 1, MONTH: 1, QUARTER: 3, YEAR: 1 };
 
 export const BASE_PATH = '/productCatalogManagement/v5';
+const GEOGRAPHIC_SITE_PATH = '/geographicSiteManagement/v5/geographicSite';
 
 export class TMF620Adapter {
     constructor(private readonly baseUrl: string) {}
@@ -143,8 +144,8 @@ export class TMF620Adapter {
             lastUpdate: iso(row.updated_at),
             priceType,
             validFor: period(row.valid_from, row.valid_to),
-            // Markets are not served by this API, so the place reference carries no href.
-            place: [{ id: row.market_id, name: row.market_name, '@referredType': 'GeographicSite' }],
+            // The market, resolvable through TMF674 (/geographicSiteManagement/v5/geographicSite).
+            place: [{ id: row.market_id, href: `${this.baseUrl}${GEOGRAPHIC_SITE_PATH}/${row.market_id}`, name: row.market_name, '@referredType': 'GeographicSite' }],
             priceResolution: { source: row.resolution_source, catalogueValue: toNumber(parseAmount(row.catalogue_amount)) },
         };
         if (row.calculation_type === 'PERCENTAGE') pop.percentage = value;

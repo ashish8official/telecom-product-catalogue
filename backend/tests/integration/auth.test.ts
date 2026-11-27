@@ -26,6 +26,12 @@ describe('API key authentication', () => {
         await pool.closePool();
     });
 
+    it('tells the UIs that keys are required, without needing a key', async () => {
+        const res = await request(app).get('/api/auth-mode');
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ apiKeysRequired: true });
+    });
+
     it('rejects missing and unknown keys', async () => {
         expect((await request(app).get('/productCatalogManagement/v5/productOffering')).status).toBe(401);
         expect((await request(app).get('/productCatalogManagement/v5/productOffering').set('x-api-key', 'wrong-key-cccccccccccccc')).status).toBe(401);
@@ -50,6 +56,10 @@ describe('API key authentication', () => {
 describe('platform endpoints', () => {
     const { app } = require('../../app');
     afterAll(async () => require('../../db/pool').closePool());
+
+    it('reports development mode when no keys are configured', async () => {
+        expect((await request(app).get('/api/auth-mode')).body).toEqual({ apiKeysRequired: false });
+    });
 
     it('reports liveness and readiness', async () => {
         expect((await request(app).get('/health')).body).toEqual({ status: 'ok' });

@@ -53,7 +53,7 @@ export interface Quote {
     sellable: boolean;
     eligibility: { allowed: boolean; reason: string; decided_by_market_id: string | null };
     policy: { passed: boolean; failed_rule_ids: string[]; evaluated_rules: unknown[] };
-    relationships: { type: string; target_offering_id: string; target_code: string }[];
+    relationships: { type: string; target_offering_id: string; target_code: string; target_name: string }[];
     lines: QuoteLine[];
     totals: { currency_code: string; charge_type: string; charge_period: string | null; net: string; tax: string; gross: string }[];
     warnings: string[];
@@ -228,7 +228,7 @@ export async function quoteOffering(db: Db, req: QuoteRequest): Promise<Quote> {
         sellable,
         eligibility,
         policy,
-        relationships: relationships.map((r) => ({ type: r.relationship_type, target_offering_id: r.target_offering_id, target_code: r.target_code })),
+        relationships: relationships.map((r) => ({ type: r.relationship_type, target_offering_id: r.target_offering_id, target_code: r.target_code, target_name: r.target_name })),
         lines,
         totals: [...totalsMap.values()].map((t) => ({
             currency_code: t.currency_code,
