@@ -4,6 +4,7 @@ A modular monolith on PostgreSQL. The TMF620 adapter is the only externally faci
 
 ```
   External CRM / OM / BSS ──TMF620 JSON──▶ api/tmf620  (translation only)
+                         ──TMF674 JSON──▶ api/tmf674  (markets, read-only)
   Catalogue admin UI ──────internal JSON──▶ api/internal
   Catalogue viewer UI ──────TMF620 JSON──▶ api/tmf620
                                               │
@@ -19,6 +20,7 @@ A modular monolith on PostgreSQL. The TMF620 adapter is the only externally faci
 | Layer | Path | Responsibility |
 |---|---|---|
 | HTTP platform | `backend/app.ts`, `backend/http/` | request id, JSON access log, security headers, CORS, tenant/auth context, validation (zod), error mapping |
+| TMF674 adapter | `backend/api/tmf674/` | Read-only `GeographicSite` view of markets and their hierarchy |
 | TMF620 adapter | `backend/api/tmf620/` | Maps internal rows ↔ `ProductSpecification`, `ProductOffering`, `ProductOfferingPrice`, `Catalog`, `Category`. No business logic, and no internal field names in output |
 | Internal API | `backend/api/internal/` | Admin console API in the engine's own model |
 | Services | `backend/services/` | Version lifecycle, editing rules, reference data, price overrides, resolution engine |

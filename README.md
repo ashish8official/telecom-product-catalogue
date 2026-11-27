@@ -1,34 +1,38 @@
-# Telecom Product Catalogue Engine
+# Telecom Product Catalogue
 
-A standalone, multi-tenant, multi-market product catalogue for telecom BSS. It defines what can be sold, to whom, where and for how much. It exposes that over the **TM Forum TMF620 v5** API, so any CRM, order-management or billing system can consume it without knowing the internal schema.
+A multi-tenant, multi-market product catalogue for telecom operators. It defines **what can be sold, to whom, where and for how much**, and publishes it through **TM Forum Open APIs** (TMF620, TMF674), so any CRM, order-management or billing system can use it without knowing the internal schema.
 
-It does not track subscribers, usage or provisioning. Those belong to other systems.
+It covers commercial configuration only. Subscribers, usage and provisioning belong to the systems around it.
 
-```
- External CRM / OM / BSS ──TMF620──▶ TMF620 adapter (translation only)
- Admin console ─────────internal──▶ internal API
-                                        │
-                     services: lifecycle, editing rules, resolution engine
-                                        │
-                     PostgreSQL: tenant-safe FKs, immutability triggers, resolve_price()
-```
+![Administration overview](docs/images/admin-overview.jpg)
 
-## What it does
+## Highlights
 
-- **Catalogue versions**: DRAFT → APPROVED → RELEASED → RETIRED. Content freezes at approval, and database triggers enforce it for every writer. New versions are cloned from the current one. Releasing a version supersedes the previous one without editing it.
-- **Offerings**: product specification, provisioning services, charges, per-market rates, market restrictions, relationships (requires / excludes / upgrade), eligibility policies, categories.
-- **Pricing**: rates per offering, charge and market, falling back up the market tree (a country rate prices its cities). Overrides resolve subscriber › account › market › catalogue and never change the catalogue rate. Charges stack by priority and can be flat or a percentage of the preceding subtotal. Tax and GL codes come per line. Money arithmetic is exact (no floats).
-- **Eligibility**: hierarchy-aware market restrictions (no mapping means allowed; EXCLUDE covers children; INCLUDE carves out) and JSON-Schema-validated policy rules, evaluated in the market's time zone.
-- **TMF620**: `productSpecification`, `productOffering`, `productOfferingPrice`, `catalog`, `category`, with TMF630 paging, `fields` selection and the TMF error shape.
-- **Multi-tenancy**: `tenant_id` on every row and composite foreign keys. With API keys configured, the key decides the tenant and role (admin or read-only).
-- **Two UIs**, served by the API with no build step: an **admin console** (`/admin/`) for the whole lifecycle plus a price simulator, and a **viewer** (`/viewer/`) that behaves like an external CRM and uses only TMF620.
+- **Versioned catalogues.** Every change is prepared in a draft, approved, then released. Released versions are locked by the database, not just the UI. A new version starts as a copy of the current one, and releasing it replaces the old one for every consumer.
+- **Pricing that follows your market structure.** Prices are set per offering, charge and market, and flow down the market tree: a national price covers every region below it unless a region has its own.
+- **Special prices.** Subscriber, account and market prices override the list price without changing it.
+- **Rich charge logic.** Charges stack by priority and can be fixed amounts or a percentage of earlier charges. Tax and general-ledger codes come with every price line.
+- **Eligibility.** Rules such as "corporate accounts only" or "KYC verified", each validated against a JSON Schema. Markets can be excluded, and exclusions cover every market below.
+- **Standards-based integration.** TMF620 Product Catalog and TMF674 Geographic Site APIs with paging, field selection and the TMF error format. Internal table names never leak into the APIs.
+- **Multi-tenant by design.** `tenant_id` on every row, foreign keys that cannot cross tenants, and API keys that decide the tenant and whether a caller can write.
+- **Two web apps, no build step.** An administration console with global search, keyboard shortcuts, sortable tables and a price simulator, and a catalogue viewer that uses only the public APIs, as an external CRM would.
+- **Exact money.** Amounts are `NUMERIC(16,6)` in PostgreSQL and fixed-point in the engine. Floating point never touches a price.
 
-## Quick start (local PostgreSQL)
+| Search anything (`Ctrl K`) | Offering detail |
+|---|---|
+| ![Command palette](docs/images/admin-search.jpg) | ![Offering page](docs/images/admin-offering.jpg) |
+| **Markets: India and its 22 telecom circles** | **Catalogue viewer (TMF APIs only)** |
+| ![Market tree](docs/images/admin-markets.jpg) | ![Viewer](docs/images/viewer.jpg) |
 
-Requirements: Node.js 20+ and PostgreSQL 14+.
+## Quick start
+
+You need **Node.js 20+** and **PostgreSQL 14+**.
 
 ```bash
 cd backend
+```
+
+```bash
 npm ci
 ```
 
@@ -36,7 +40,7 @@ npm ci
 cp .env.example .env
 ```
 
-Edit `.env` with your database connection, then:
+Set your PostgreSQL connection in `backend/.env`, then create the tables, load the demo data and start:
 
 ```bash
 npm run db:migrate
@@ -50,27 +54,14 @@ npm run db:seed
 npm start
 ```
 
-Open <http://localhost:3000/admin/> and <http://localhost:3000/viewer/>. The port comes from `PORT` in `.env`; the code default is 8080.
+| App | URL |
+|---|---|
+| Administration console | http://localhost:3000/admin/ |
+| Catalogue viewer | http://localhost:3000/viewer/ |
+| TMF620 API | http://localhost:3000/productCatalogManagement/v5/productOffering |
+| TMF674 API | http://localhost:3000/geographicSiteManagement/v5/geographicSite |
 
-### Existing database created before the migration runner
-
-If the tables already exist but there is no `schema_migrations` table, record what is already applied once, then migrate:
-
-```bash
-npm run db:baseline -- 016
-```
-
-```bash
-npm run db:migrate
-```
-
-Back up first (`pg_dump -Fc`). `npm run db:rollback -- 4` reverts migrations 017–020 if needed.
-
-### Docker
-
-```bash
-cp .env.example .env
-```
+The port comes from `PORT` in `.env`. A **Docker** setup is included:
 
 ```bash
 docker compose up --build
@@ -80,64 +71,172 @@ docker compose up --build
 docker compose exec api npm run db:seed
 ```
 
-## Using the API
+### Upgrading a database created before the migration runner
 
-Development mode (no `API_KEYS`) identifies the tenant with a header:
-
-```bash
-curl -H "x-tenant-id: 17000000-0000-4000-a000-000000000000" "http://localhost:3000/productCatalogManagement/v5/productOffering"
-```
-
-The price of every charge of M2M Basic in Lagos, for a subscriber with a negotiated price:
+Back up first (`pg_dump -Fc`), then record what is already applied, once:
 
 ```bash
-curl -H "x-tenant-id: 17000000-0000-4000-a000-000000000000" "http://localhost:3000/productCatalogManagement/v5/productOfferingPrice?productOffering.id=17000000-0000-4000-a000-000000000012&marketId=17000000-0000-4000-a000-000000000004&subscriberId=SUB-NGA-001"
+npm run db:baseline -- 016
 ```
-
-Full resolution (eligibility, policy, stacking, tax, GL, totals):
 
 ```bash
-curl -X POST -H "x-tenant-id: 17000000-0000-4000-a000-000000000000" -H "content-type: application/json" -d '{"offering_id":"17000000-0000-4000-a000-000000000024","market_id":"17000000-0000-4000-a000-000000000004","context":{"account_category":"CORPORATE"}}' http://localhost:3000/api/internal/quote
+npm run db:migrate
 ```
 
-In production, set `API_KEYS` (see `backend/.env.example`) and send `x-api-key: <key>` instead of the tenant header.
+## Demo data
 
-## Commands (in `backend/`)
+`npm run db:seed` creates three independent operators. Pick one from the connection menu in either app.
+
+| Operator | Tenant ID | What it shows |
+|---|---|---|
+| **Africa Telecom** | `17000000-0000-4000-a000-000000000000` | 12 countries in 12 currencies with local VAT. IoT and consumer plans, a percentage discount, city-level special prices, a market exclusion. |
+| **India Telecom** | `37000000-0000-4000-a000-000000000000` | India → circle categories (Metro, A, B, C) → all 22 telecom circles. National prices with metro overrides, a Category C price, GST 18%, KYC eligibility, a draft tariff revision. |
+| **Northwind Mobile** | `27000000-0000-4000-a000-000000000000` | One US plan. Shows that operators never see each other's data. |
+
+Details: [docs/seed-fixture.md](docs/seed-fixture.md).
+
+## Using the administration console
+
+| Area | What you do there |
+|---|---|
+| **Overview** | See what is live, what needs attention (drafts, approved versions), and jump to common tasks |
+| **Catalogues** | Create versions (empty or copied), follow the Draft → Approved → Released → Retired lifecycle |
+| **Offering page** | Charges, prices per market, special prices, eligibility rules, availability, combination rules, network services, categories |
+| **Price simulator** | Exactly what a customer pays, and why: availability, eligibility, every charge, special prices, tax and GL account |
+| **Reference data** | Products, charges, network services, markets, currencies, eligibility rules, tax, GL accounts, categories, each with edit and delete |
+
+Anything still in use cannot be deleted, and anything a released version depends on cannot be changed. The reason is shown in the form.
+
+### Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| `Ctrl K` / `⌘ K` | Search everything: pages, versions, offerings, products, charges, markets |
+| `/` | Filter the list on the current page |
+| `N` | Open the next "add" form on the page |
+| `G` | Go to the overview |
+| `Esc` | Close a form, dialog or panel |
+| `?` | Show all shortcuts |
+
+Tables sort by clicking a column header. A light, dark or system theme can be chosen from the top bar.
+
+## APIs
+
+All requests carry the tenant. In development (no `API_KEYS` set) that is a header:
+
+```bash
+curl -H "x-tenant-id: 37000000-0000-4000-a000-000000000000" "http://localhost:3000/productCatalogManagement/v5/productOffering"
+```
+
+With `API_KEYS` configured (required in production), send `x-api-key: <key>` instead. The key decides the tenant and whether the caller may write.
+
+### TMF620 Product Catalog Management v5
+
+| Resource | Operations |
+|---|---|
+| `productSpecification` | GET, POST, PATCH, DELETE |
+| `productOffering` | GET, POST, PATCH, DELETE |
+| `productOfferingPrice` | GET (resolved for a market, subscriber, account and date) |
+| `catalog`, `category` | GET |
+
+Prices for one offering in Bihar & Jharkhand, which inherits India's price plus the Category C special price:
+
+```bash
+curl -H "x-tenant-id: 37000000-0000-4000-a000-000000000000" "http://localhost:3000/productCatalogManagement/v5/productOfferingPrice?productOffering.id=37000000-0000-4000-a000-000000000070&marketId=37000000-0000-4000-a000-000000000028"
+```
+
+Reads return the **published** version by default. Send `x-catalogue-version-id` to read a specific version, such as a draft under test.
+
+### TMF674 Geographic Site Management v5 (read-only)
+
+Lists every market with its parent, in tree order, including markets that inherit their prices. This example lists the Category C circles:
+
+```bash
+curl -H "x-tenant-id: 37000000-0000-4000-a000-000000000000" "http://localhost:3000/geographicSiteManagement/v5/geographicSite?siteRelationship.id=37000000-0000-4000-a000-000000000005"
+```
+
+Both APIs follow TMF630: `offset` / `limit` paging with `X-Total-Count`, `?fields=` selection, and the TMF `Error` shape.
+
+### Full quote (internal API)
+
+```bash
+curl -X POST -H "x-tenant-id: 37000000-0000-4000-a000-000000000000" -H "content-type: application/json" -d '{"offering_id":"37000000-0000-4000-a000-000000000073","market_id":"37000000-0000-4000-a000-000000000016","context":{"kyc_status":"VERIFIED"}}' http://localhost:3000/api/internal/quote
+```
+
+## How a price is worked out
+
+1. **Can it be sold here?** Market exclusions cover child markets, and the offering's eligibility rules are checked against the customer.
+2. **Which charges apply?** Charges are taken in priority order; a replacing charge clears the ones before it.
+3. **Which price?** The market's own price, else the nearest parent market's.
+4. **Any special price?** Subscriber, then account, then market (the nearest wins), then the list price.
+5. **Percentages and tax.** Percentage charges apply to the charges before them. Tax comes from the market or its parents, and GL codes are attached.
+
+See [docs/pricing-engine.md](docs/pricing-engine.md) and [docs/resolution-engine.md](docs/resolution-engine.md).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    CRM[CRM / Order management / Billing] -- TMF620 + TMF674 --> ADP
+    VIEW[Catalogue viewer] -- TMF620 + TMF674 --> ADP
+    ADMIN[Administration console] -- internal API --> INT
+    subgraph API[Node.js + Express]
+        ADP[TM Forum adapters<br/>translation only]
+        INT[Internal API]
+        SVC[Services<br/>lifecycle · rules · resolution engine]
+        REPO[Repositories<br/>tenant-scoped SQL]
+        ADP --> SVC
+        INT --> SVC
+        SVC --> REPO
+    end
+    REPO --> DB[(PostgreSQL<br/>constraints · immutability triggers<br/>resolve_price)]
+```
+
+A modular monolith. The TM Forum adapters are the only surface other systems use: they translate and contain no business rules. Business rules live in the services and are backed by database constraints and triggers, so they hold for every writer. More in [docs/architecture.md](docs/architecture.md).
+
+## Configuration
+
+Set in `backend/.env` (see `backend/.env.example`):
+
+| Variable | Purpose |
+|---|---|
+| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Database connection (or `DATABASE_URL`) |
+| `PORT` | HTTP port |
+| `API_KEYS` | `key:tenant-uuid:admin\|reader` entries separated by `;`. Required when `NODE_ENV=production` |
+| `PUBLIC_BASE_URL` | Base URL used in API `href` values |
+| `CORS_ORIGINS` | Extra browser origins allowed to call the API |
+| `LOG_LEVEL` | `debug`, `info`, `warn`, `error` |
+
+## Development
+
+All commands run in `backend/`.
 
 | Command | What it does |
 |---|---|
-| `npm start` | Run the API and UIs |
-| `npm test` | Unit and API tests (Jest) against the isolated `catalogue_test` database, which is created, migrated and seeded automatically |
-| `npm run test:db` | SQL constraint tests (`database/tests`), each rolled back |
+| `npm start` | Run the API and both web apps |
+| `npm test` | Unit and API tests (Jest, 91 tests). Uses a separate `catalogue_test` database, created and seeded automatically |
+| `npm run test:db` | SQL constraint tests, each rolled back |
 | `npm run typecheck` | TypeScript check |
-| `npm run db:migrate` / `db:rollback [n]` / `db:status` | Migrations |
-| `npm run db:verify-rollback` | Apply → revert → re-apply every migration on a scratch database |
-| `npm run db:seed` | Load the demo tenants (`docs/seed-fixture.md`) |
+| `npm run db:migrate` / `db:rollback [n]` / `db:status` | Database migrations |
+| `npm run db:verify-rollback` | Applies, reverts and re-applies every migration on a scratch database |
+| `npm run db:seed` | Load the demo operators |
 | `npm run smoke -- <url>` | Post-deploy checks against a running server |
+| `npm run build:release` | Self-contained zip in `release/` (compiled code + dependencies) for sharing |
 
-## Repository layout
+CI (GitHub Actions) runs the type check, the rollback check, the SQL tests and the Jest suite on every pull request.
 
 ```
-backend/    app.ts, server.ts, config.ts
-            api/tmf620     TMF620 adapter (translation only)
-            api/internal   admin API
-            services/      lifecycle, editing rules, resolution engine
-            repositories/  tenant-scoped SQL
-            domain/        ResolutionContext, exact money arithmetic
-            db/            pool, migration runner
-            tests/         unit + integration (supertest)
-database/   migrations/ (NNN_name.up.sql + .down.sql), tests/, seeds/
-frontend/   catalogue-admin/, catalogue-viewer/, shared/
-docs/       architecture, domain model, constraints, pricing, resolution, markets, policy, TMF alignment, seed
+backend/    API server: api/ (tmf620, tmf674, internal), services/, repositories/, domain/, db/, tests/
+database/   migrations/ (each with a rollback), tests/, seeds/
+frontend/   catalogue-admin/, catalogue-viewer/, shared/ (styles, helpers)
+docs/       architecture, domain model, constraints, pricing, markets, policies, TM Forum mapping, seed data
 docker/     Dockerfile
 ```
 
 ## Documentation
 
-- [Architecture](docs/architecture.md)
-- [Domain model](docs/domain-model.md)
-- [Constraints and where they are enforced](docs/constraints.md)
+- [Architecture](docs/architecture.md) · [Domain model](docs/domain-model.md) · [Constraints](docs/constraints.md)
 - [Pricing engine](docs/pricing-engine.md) · [Resolution engine](docs/resolution-engine.md)
 - [Market resolution](docs/market-resolution.md) · [Policy engine](docs/policy-engine.md)
-- [TMF620 alignment](docs/tmforum-alignment.md) · [Seed fixture](docs/seed-fixture.md)
+- [TM Forum alignment](docs/tmforum-alignment.md) · [Seed data](docs/seed-fixture.md)
 - [AGENTS.md](AGENTS.md): the architecture rules this code follows

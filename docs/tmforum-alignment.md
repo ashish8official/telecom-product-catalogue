@@ -1,6 +1,6 @@
 # TM Forum Alignment
 
-External systems see the catalogue only through TMF620 Product Catalog Management v5 at `/productCatalogManagement/v5`. Internal constructs (`service_specification`, `charge_specification`, `offering_rate`, `market_master`, `price_override`, `policy_*`, tax, GL) never appear in a TMF620 body. Their table shapes are not influenced by TMF JSON.
+External systems see the catalogue only through TM Forum APIs: **TMF620** Product Catalog Management v5 at `/productCatalogManagement/v5`, and **TMF674** Geographic Site Management v5 (read-only) at `/geographicSiteManagement/v5` for the markets prices apply to. Internal constructs (`service_specification`, `charge_specification`, `offering_rate`, `market_master`, `price_override`, `policy_*`, tax, GL) never appear in a TMF620 body. Their table shapes are not influenced by TMF JSON.
 
 ## Resources
 
@@ -26,7 +26,7 @@ External systems see the catalogue only through TMF620 Product Catalog Managemen
 | `ProductOfferingPrice.priceType` | `charge_type`: RECURRING → `recurring`, ONE_TIME → `oneTime`, USAGE → `usage` |
 | `recurringChargePeriodType` / `Length` | `charge_period` (QUARTER → month × 3) |
 | `price {unit, value}` or `percentage` | resolved amount and currency; PERCENTAGE charges use `percentage` |
-| `place[]` | the market of the rate (`@referredType: GeographicSite`) |
+| `place[]` | the market of the rate (`@referredType: GeographicSite`), with an `href` to its TMF674 resource |
 | `priceResolution` (extension) | which layer produced the price, and the catalogue value |
 
 ## Conventions (TMF630)
@@ -40,6 +40,22 @@ External systems see the catalogue only through TMF620 Product Catalog Managemen
 - Errors use the TMF `Error` shape: `{ "@type": "Error", "code", "reason", "message", "status" }`.
 - `href` values use `PUBLIC_BASE_URL` when set, otherwise the request's host.
 
+## TMF674 Geographic Site (read-only)
+
+| Resource | Operations | Source |
+|---|---|---|
+| `geographicSite` | GET list/id | `market_master` |
+
+| TMF674 | Internal |
+|---|---|
+| `code`, `name` | `market_code`, `market_name` |
+| `status` | ACTIVE → `active`, DRAFT → `planned`, RETIRED/OBSOLETE → `inactive` |
+| `siteRelationship[]` | the parent market, `relationshipType: isPartOf` |
+
+- Lists every market of the tenant in tree order (parents before children), including markets with no price of their own. India's 22 telecom circles, for example, inherit the national price.
+- Filters: `name`, `status`, `siteRelationship.id` (children of a market). Paging and `fields` follow the same TMF630 conventions as TMF620.
+- Currency, time zone and pricing flags are internal and not exposed.
+
 ## Versions
 
 - Reads default to the **published** version of each catalogue.
@@ -51,4 +67,3 @@ External systems see the catalogue only through TMF620 Product Catalog Managemen
 
 - No TMF620 event notifications (hub/listener). Event infrastructure is out of scope for this stage.
 - `productSpecification` is tenant-level, not version-scoped. Its code and name freeze once a released offering uses it.
-- `place` references markets that TMF620 does not serve. A geographic-site API would be a separate component.
