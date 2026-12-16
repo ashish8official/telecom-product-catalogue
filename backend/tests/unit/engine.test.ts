@@ -91,6 +91,18 @@ describe('policy validation', () => {
         }
     });
 
+    it('stops at the first violation instead of walking the whole rule', () => {
+        const listSchema = { type: 'object', properties: { codes: { type: 'array', items: { type: 'string' } } } };
+        const rule = { codes: Array.from({ length: 10_000 }, (_, i) => i) };
+        try {
+            validatePolicyRule(rule, listSchema);
+            throw new Error('expected rejection');
+        } catch (err: any) {
+            expect(err.status).toBe(422);
+            expect(err.details).toHaveLength(1);
+        }
+    });
+
     it('rejects an invalid JSON Schema', () => {
         expect(() => validatePolicyRule({}, { type: 'not-a-type' })).toThrow(/not a valid JSON Schema/);
     });
