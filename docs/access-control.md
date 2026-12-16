@@ -96,7 +96,7 @@ A person can hold several roles; their permissions are the union.
 
 ## 6. Data model (proposed tables)
 
-Summary here; full definitions in [domain-model.md, Section D](domain-model.md#section-d--access-control-proposed).
+Summary here; full definitions in [domain-model.md, Section D](domain-model.md#section-d--access-control-migration-021).
 
 ```
 app_user (global) ──< user_role >── role ──< role_permission >── permission (global)

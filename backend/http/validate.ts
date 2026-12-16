@@ -3,7 +3,8 @@ import { badRequest } from './errors';
 
 export { z };
 
-export const uuid = z.string().uuid({ message: 'must be a UUID' });
+// z.guid keeps the pre-v4 behaviour: any 8-4-4-4-12 hex id, as PostgreSQL's uuid type accepts.
+export const uuid = z.guid({ message: 'must be a UUID' });
 export const code = z
     .string()
     .trim()

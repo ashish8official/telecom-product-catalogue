@@ -4,6 +4,8 @@ A multi-tenant, multi-market product catalogue for telecom operators. It defines
 
 It covers commercial configuration only. Subscribers, usage and provisioning belong to the systems around it.
 
+> **Proprietary, source-available.** The code is public so that it can be evaluated. It is **not open source**: you may read it and run it locally to evaluate it, but you may not use, copy, modify or redistribute it without written permission. See [LICENSE](LICENSE) and [Licence and contact](#licence-and-contact).
+
 ![Administration overview](docs/images/admin-overview.jpg)
 
 ## Highlights
@@ -27,6 +29,15 @@ It covers commercial configuration only. Subscribers, usage and provisioning bel
 | ![Market tree](docs/images/admin-markets.jpg) | ![Viewer](docs/images/viewer.jpg) |
 | **Review: the approver sees who changed the draft** | **Activity: every change, with who and when** |
 | ![Version under review with the four-eyes note and history](docs/images/admin-version-review.jpg) | ![Activity page](docs/images/admin-activity.jpg) |
+
+## Who this is for
+
+| You are | Start with |
+|---|---|
+| **Telecom product owner** | [Highlights](#highlights), the screenshots, and the [user guide](docs/user-guide.md): versioned catalogues, market pricing, special prices, eligibility, four-eyes release |
+| **BSS/OSS or solution architect** | [Architecture](#architecture), [TM Forum alignment](docs/tmforum-alignment.md), [APIs](#apis) and [access control](docs/access-control.md) |
+| **Engineering manager or recruiter** | [Engineering quality](#engineering-quality), [Operations](#operations) and the CI workflows in `.github/workflows/` |
+| **Potential partner** | [Roadmap](#roadmap) and [Licence and contact](#licence-and-contact) |
 
 ## Quick start
 
@@ -277,7 +288,7 @@ All commands run in `backend/`.
 | `npm run db:seed -- --file 018_demo_users.sql` | Load only the demo people for `AUTH_MODE=dev` sign-in (keeps your catalogue data) |
 | `npm run build:release` | Self-contained zip in `release/` (compiled code + dependencies) for sharing |
 
-CI (GitHub Actions) runs the type check, the rollback check, the SQL tests and the Jest suite on every pull request.
+CI (GitHub Actions) runs a production-dependency audit, the type check, the rollback check, the SQL tests and the Jest suite on every pull request, plus CodeQL and dependency review.
 
 ```
 backend/    API server: api/ (tmf620, tmf674, internal), services/, repositories/, domain/, db/, tests/
@@ -286,6 +297,30 @@ frontend/   catalogue-admin/, catalogue-viewer/, shared/ (styles, helpers)
 docs/       user guide, architecture, domain model, constraints, access control, operations, pricing, markets, policies, TM Forum mapping, seed data
 docker/     Dockerfile, monitoring/ (Prometheus, alert rules, Alertmanager, Grafana dashboard)
 ```
+
+## Engineering quality
+
+| Area | What is in place |
+|---|---|
+| Tests | 154 Jest unit and API tests; 20 SQL constraint test files run inside rolled-back transactions; every migration proven reversible (`db:verify-rollback`) |
+| Database integrity | Constraints, composite tenant foreign keys, immutability triggers on released versions, cycle checks on offering relationships, row-level security on all 28 tenant tables |
+| Security | Entra ID (OIDC) sign-in, per-route permissions, hashed API keys and sessions, four-eyes approval, full audit trail, secrets only in environment variables. See [SECURITY.md](SECURITY.md) |
+| Supply chain | CI blocks high or critical advisories in production dependencies; Dependabot updates; dependency review blocks vulnerable or copyleft-licensed additions; GitHub Actions pinned to commit SHAs with read-only tokens |
+| Static analysis | TypeScript strict type check; CodeQL (`security-extended`) on every pull request and weekly |
+| Operability | Health and readiness endpoints, Prometheus metrics, 8 alert rules, Grafana dashboard, structured logs, load test with targets |
+| Architecture discipline | A written rule book ([AGENTS.md](AGENTS.md)): TMF shapes stay in the adapter layer, every schema change ships with rollback and tests |
+
+Built with AI-assisted development tooling, under the author's design, direction and review.
+
+## Roadmap
+
+Planned or under consideration. None of this is implemented yet.
+
+- TMF679 Product Offering Qualification (eligibility check as an API)
+- TMF event notifications (hub/listener) so consumers learn about new releases without polling
+- Read caching for released catalogue versions
+- Automated encrypted backups and a high-availability database setup
+- Independent penetration test and accessibility (WCAG 2.2 AA) audit
 
 ## Documentation
 
@@ -297,3 +332,16 @@ docker/     Dockerfile, monitoring/ (Prometheus, alert rules, Alertmanager, Graf
 - [Market resolution](docs/market-resolution.md) · [Policy engine](docs/policy-engine.md)
 - [TM Forum alignment](docs/tmforum-alignment.md) · [Seed data](docs/seed-fixture.md)
 - [AGENTS.md](AGENTS.md): the architecture rules this code follows
+- [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
+
+## TM Forum note
+
+This project implements resources from the TM Forum Open APIs TMF620 (Product Catalog Management) and TMF674 (Geographic Site Management) and follows SID concepts. It has **not** been through TM Forum conformance certification, and it is not affiliated with or endorsed by TM Forum. TM Forum names are used only to describe interoperability.
+
+## Licence and contact
+
+Copyright © 2026 Ashish Sharma. All rights reserved.
+
+This repository is **proprietary and source-available**, not open source. Viewing it, and running an unmodified copy on your own computer to evaluate it, are permitted. Any other use, copying, modification, redistribution or commercial use needs prior written permission. The [LICENSE](LICENSE) has the full terms.
+
+Interested in using it, a pilot, a commercial licence or working together? Open a [licence or permission request](https://github.com/ashish8official/telecom-product-catalogue/issues/new?template=licence_request.yml) or contact me through my [GitHub profile](https://github.com/ashish8official). External pull requests are not accepted without a contributor agreement; see [CONTRIBUTING.md](CONTRIBUTING.md).

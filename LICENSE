@@ -1,0 +1,78 @@
+Telecom Product Catalogue Engine
+Copyright (c) 2026 Ashish Sharma. All rights reserved.
+
+PROPRIETARY SOURCE-AVAILABLE NOTICE: VIEW FOR EVALUATION ONLY
+
+1. Ownership
+   This software, including its source code, database schema, migrations,
+   documentation, diagrams, screenshots and other materials in this repository
+   (together, the "Software"), is owned by the copyright holder named above and
+   is protected by copyright and other intellectual property laws.
+
+2. What is permitted
+   The Software is made visible publicly so that prospective employers,
+   recruiters, clients and collaborators can read it to evaluate the author's
+   skills and work. You may view the Software in your web browser or on the
+   hosting platform for that purpose only.
+
+   Personal evaluation: an individual, or a prospective employer or partner,
+   may also clone the repository and run it, unmodified except for local
+   configuration, on their own computer for up to 30 days, solely to evaluate
+   the author's work. This evaluation copy must not be used with real customer
+   data, offered to others, deployed to a server reachable by others, or used
+   for any business operation, and must be deleted when the evaluation ends.
+
+   Where this repository is hosted on GitHub, users receive only the limited
+   rights that the GitHub Terms of Service require for public repositories (for
+   example, to view and fork the repository within GitHub). A fork grants no
+   rights beyond those, and everything in this notice still applies to it.
+
+3. What is not permitted without prior written permission
+   Except as stated in section 2 (viewing and personal evaluation), no
+   licence or right is granted, expressly or by implication, estoppel or
+   otherwise. In particular, beyond that permission you may not, in whole or
+   in part:
+   (a) use, install, execute, deploy or host the Software, including in
+       production, for testing services for others, or as a hosted service;
+   (b) copy, reproduce, download for re-use, or store the Software outside the
+       hosting platform, other than temporary copies made by your browser
+       and the evaluation copy permitted in section 2;
+   (c) modify, translate, adapt, or create derivative works based on the
+       Software, including re-implementing it by closely following its code;
+   (d) distribute, publish, sublicense, sell, lease, lend or otherwise make
+       the Software available to any third party;
+   (e) use the Software, or any part of it, for any commercial purpose; or
+   (f) use the Software to train, fine-tune or evaluate machine-learning
+       models, or include it in datasets.
+
+4. Reservation of rights
+   All rights not expressly granted in this notice are reserved by the
+   copyright holder. Public visibility of the Software does not place it in
+   the public domain and does not make it open-source software.
+
+5. Requesting permission or a commercial licence
+   To request written permission, an evaluation licence or a commercial
+   licence, contact the copyright holder through the GitHub profile
+   https://github.com/ashish8official. Permission is valid only if given in
+   writing by the copyright holder.
+
+6. Third-party components
+   Third-party packages used by the Software remain under their own licences,
+   which are not changed by this notice. They are not included in this
+   repository's tracked source except where stated in their own files.
+
+7. Trademarks
+   Names such as "TM Forum", "TMF620" and "TMF674" belong to their respective
+   owners and are used only to describe interoperability. No endorsement,
+   certification or affiliation is claimed.
+
+8. No warranty and limitation of liability
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+   COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING
+   FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+9. Termination
+   Any use of the Software in breach of this notice is unauthorised. The
+   copyright holder may enforce their rights under applicable law.

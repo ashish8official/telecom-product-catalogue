@@ -276,7 +276,7 @@ post(
                     subscriber_id: z.string().trim().min(1).max(255).optional(),
                     account_id: z.string().trim().min(1).max(255).optional(),
                     effective_at: isoDate.optional(),
-                    context: z.record(z.unknown()).optional(),
+                    context: z.record(z.string(), z.unknown()).optional(),
                 })
                 .strict(),
             req.body
@@ -324,7 +324,7 @@ patch('/charge-specifications/:id', need('productSpec.manage'), (req) =>
     ref.updateChargeSpecification(t(req), id(req), parse(chargeInput.omit({ charge_code: true }).partial().strict(), req.body))
 );
 
-const serviceInput = z.object({ spec_code: code, spec_name: name, characteristics: z.record(z.unknown()).nullable().optional() }).strict();
+const serviceInput = z.object({ spec_code: code, spec_name: name, characteristics: z.record(z.string(), z.unknown()).nullable().optional() }).strict();
 del('/charge-specifications/:id', need('productSpec.manage'), (req) => ref.deleteChargeSpecification(t(req), id(req)));
 
 get('/service-specifications', need('catalogue.read'), (req) => ref.listServiceSpecifications(t(req)));
@@ -369,11 +369,11 @@ del('/categories/:id', need('category.manage'), (req) => ref.deleteCategory(t(re
 // ---- policies -----------------------------------------------------------------------------------------
 get('/policy-schemas', need('catalogue.read'), (req) => ref.listPolicySchemas(t(req)));
 post('/policy-schemas', need('policy.manage'), (req) =>
-    ref.createPolicySchema(t(req), parse(z.object({ schema_name: name, version: versionLabel, schema_json: z.record(z.unknown()) }).strict(), req.body))
+    ref.createPolicySchema(t(req), parse(z.object({ schema_name: name, version: versionLabel, schema_json: z.record(z.string(), z.unknown()) }).strict(), req.body))
 );
 get('/policy-rules', need('catalogue.read'), (req) => ref.listPolicyRules(t(req)));
-post('/policy-rules', need('policy.manage'), (req) => ref.createPolicyRule(t(req), parse(z.object({ schema_id: uuid, rule_json: z.record(z.unknown()) }).strict(), req.body)));
-patch('/policy-rules/:id', need('policy.manage'), (req) => ref.updatePolicyRule(t(req), id(req), parse(z.object({ rule_json: z.record(z.unknown()) }).strict(), req.body)));
+post('/policy-rules', need('policy.manage'), (req) => ref.createPolicyRule(t(req), parse(z.object({ schema_id: uuid, rule_json: z.record(z.string(), z.unknown()) }).strict(), req.body)));
+patch('/policy-rules/:id', need('policy.manage'), (req) => ref.updatePolicyRule(t(req), id(req), parse(z.object({ rule_json: z.record(z.string(), z.unknown()) }).strict(), req.body)));
 del('/policy-rules/:id', need('policy.manage'), (req) => ref.deletePolicyRule(t(req), id(req)));
 
 // ---- tax & journal ------------------------------------------------------------------------------------

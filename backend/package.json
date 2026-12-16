@@ -23,8 +23,9 @@
     "load-test": "ts-node --transpile-only scripts/load-test.ts"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "Ashish Sharma",
+  "license": "SEE LICENSE IN ../LICENSE",
+  "private": true,
   "type": "commonjs",
   "dependencies": {
     "ajv": "^8.20.0",
@@ -32,7 +33,7 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "pg": "^8.23.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/autocannon": "^7.12.7",

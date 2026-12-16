@@ -1,0 +1,35 @@
+name: Licence or permission request
+description: Ask for permission to run, evaluate or use this software.
+labels: [licensing]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This software is proprietary (see LICENSE). Use this form to ask for written permission
+        or a commercial licence. Please do not post confidential details here; we will continue
+        privately once we are in touch.
+  - type: input
+    id: who
+    attributes:
+      label: Organisation (or "individual")
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What you would like to do
+      options:
+        - Run it locally to evaluate it
+        - Use it in a pilot or proof of concept
+        - Commercial licence
+        - Collaboration or partnership
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Intended use, scope and timeframe.
+    validations:
+      required: true
