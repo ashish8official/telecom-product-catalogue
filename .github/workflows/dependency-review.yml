@@ -11,10 +11,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # Dependency review reads GitHub's dependency graph. When the graph is turned off for the
+      # repository (Settings > Advanced Security > Dependency graph) the API refuses the request,
+      # so skip with a warning instead of failing. Any other error still fails the job.
+      - name: Check that the dependency graph is available
+        id: graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/dependency-graph/compare/$BASE...$HEAD")
+          case "$code" in
+            200) echo "enabled=true" >> "$GITHUB_OUTPUT" ;;
+            403|404)
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+              echo "::warning title=Dependency review skipped::The dependency graph is turned off for this repository (HTTP $code). Turn it on under Settings > Advanced Security to enable this check." ;;
+            *) echo "::error::Unexpected HTTP $code from the dependency graph API"; exit 1 ;;
+          esac
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        if: steps.graph.outputs.enabled == 'true'
         with:
           fail-on-severity: high
           deny-licenses: GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later
