@@ -40,3 +40,10 @@ database/backups/
 
 # Release builds (npm run build:release)
 release/
+
+# Local-only working files (not part of the product)
+PUBLIC_READINESS_AUDIT.md
+PR_DESCRIPTION.md
+.claude/
+.env.keys
+*.dump

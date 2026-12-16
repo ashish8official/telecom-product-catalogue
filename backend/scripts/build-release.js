@@ -75,6 +75,7 @@ copy(path.join(repoDir, 'database'), path.join(out, 'database'), (src) => !src.i
 copy(path.join(repoDir, 'frontend'), path.join(out, 'frontend'));
 copy(path.join(repoDir, 'docs'), path.join(out, 'docs'));
 fs.copyFileSync(path.join(repoDir, 'README.md'), path.join(out, 'README-DEVELOPERS.md'));
+fs.copyFileSync(path.join(repoDir, 'LICENSE'), path.join(out, 'LICENSE'));
 
 // 4. Recipient-facing instructions and launchers.
 write(path.join(out, 'START-HERE.md'), `
@@ -112,6 +113,7 @@ the \`x-tenant-id\` header. Set \`API_KEYS\` in \`backend/.env\` before exposing
 
 - \`README-DEVELOPERS.md\`: features, commands and API examples
 - \`docs/\`: architecture, domain model, pricing, TMF620 mapping
+- \`LICENSE\`: proprietary. Shared for evaluation only; no use, copying or redistribution without written permission
 `);
 
 write(path.join(out, 'start.cmd'), `

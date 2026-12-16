@@ -1,7 +1,10 @@
 import Ajv, { ValidateFunction } from 'ajv';
 import { unprocessable } from '../http/errors';
 
-const ajv = new Ajv({ allErrors: true, strict: false });
+// allErrors stays off: rules and schemas come from API callers, and collecting every error
+// makes Ajv walk the whole input, so a large or deeply nested rule could exhaust the server
+// (CodeQL js/resource-exhaustion-from-deep-object-traversal). Validation stops at the first error.
+const ajv = new Ajv({ allErrors: false, strict: false });
 const cache = new Map<string, ValidateFunction>();
 
 /** Compiles a policy_schema.schema_json, rejecting anything that is not a valid JSON Schema. */
@@ -21,7 +24,7 @@ export function compilePolicySchema(schemaJson: unknown): ValidateFunction {
 
 /**
  * Policy JSON is never accepted without validation against its policy_schema record (AGENTS.md).
- * Throws a 422 AppError describing every violation.
+ * Throws a 422 AppError describing the first violation found.
  */
 export function validatePolicyRule(ruleJson: unknown, schemaJson: unknown): void {
     const validate = compilePolicySchema(schemaJson);
