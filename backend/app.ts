@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import path from 'path';
 import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
@@ -8,7 +9,8 @@ import { BASE_PATH } from './api/tmf620/adapter';
 import { tmf620Router } from './api/tmf620/routes';
 import { BASE_PATH_674, tmf674Router } from './api/tmf674/routes';
 import { config } from './config';
-import { pingDatabase } from './db/pool';
+import { pingDatabase, pool } from './db/pool';
+import { metrics } from './http/metrics';
 import { notFound } from './http/errors';
 import {
     accessLog,
@@ -47,6 +49,30 @@ export function createApp() {
         } catch {
             res.status(503).json({ status: 'unavailable', database: 'unreachable' });
         }
+    });
+
+    // Prometheus metrics (docs/operations.md). Needs "Authorization: Bearer <METRICS_TOKEN>" when a
+    // token is set; in production it is hidden unless a token is set.
+    app.get('/metrics', async (req, res, next) => {
+        if (config.metricsToken) {
+            const sent = req.header('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1] ?? '';
+            const a = Buffer.from(sent);
+            const b = Buffer.from(config.metricsToken);
+            if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+                res.status(401).type('text/plain').send('metrics token required\n');
+                return;
+            }
+        } else if (config.isProduction) {
+            next();
+            return;
+        }
+        let databaseUp = 1;
+        try {
+            await pingDatabase();
+        } catch {
+            databaseUp = 0;
+        }
+        res.type('text/plain; version=0.0.4').set('Cache-Control', 'no-store').send(metrics.render(pool, databaseUp));
     });
 
     // Console sign-in (Entra ID or demo users) and the public description of how this server signs people in.

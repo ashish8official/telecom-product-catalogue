@@ -24,6 +24,7 @@
      */
     let permissions = new Set();
     const can = (permission) => permissions.has(permission);
+    let me = {}; // the caller (from /me): user, roles and server rules such as four-eyes
 
     // ---- building blocks ---------------------------------------------------------------------------
 
@@ -246,6 +247,156 @@
     const isPercent = (calc) => calc === 'PERCENTAGE';
     const amountText = (amount, currency, calc) => (isPercent(calc) ? `${Number(amount)}%` : money(amount, currency));
 
+    // ---- audit log -------------------------------------------------------------------------------------
+
+    const ENTITY_NAMES = {
+        catalogue: 'catalogue', version: 'version', offering: 'offering', offeringCharge: 'charge on offering',
+        offeringPrice: 'price', offeringService: 'network service on offering', offeringAvailability: 'market rule',
+        offeringRelationship: 'combination rule', offeringEligibility: 'eligibility rule on offering', offeringCategory: 'category on offering',
+        specialPrice: 'special price', productSpec: 'product', chargeSpec: 'charge', serviceSpec: 'network service', market: 'market',
+        currency: 'currency', category: 'category', policySchema: 'eligibility template', policyRule: 'eligibility rule', tax: 'tax',
+        chargeTax: 'tax link', glAccount: 'GL account', chargeGlAccount: 'GL account link',
+    };
+    const VERBS = { create: 'Added', update: 'Changed', delete: 'Removed', approve: 'Approved', release: 'Released', retire: 'Retired' };
+    const ACTOR_KIND = { API_CLIENT: 'Connected system', SYSTEM: 'System' };
+    const NAME_FIELDS = ['offering_name', 'spec_name', 'charge_name', 'market_name', 'name', 'tax_name', 'gl_code', 'schema_name', 'currency_name', 'version'];
+
+    function describeEvent(e) {
+        const [entity, op] = e.action.split('.');
+        const r = e.record || {};
+        if (entity === 'version' && ['approve', 'release', 'retire'].includes(op)) return `${VERBS[op]} version ${r.version || ''}`.trim();
+        const nameField = NAME_FIELDS.find((k) => r[k]);
+        return `${VERBS[op] || op} ${ENTITY_NAMES[entity] || entity}${nameField ? ` “${r[nameField]}”` : ''}`;
+    }
+
+    const fieldName = (f) => f.replace(/_id$/, '').replace(/_/g, ' ');
+    const shown = (v) => (v === null || v === undefined || v === '' ? 'none' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+    function eventDetails(e) {
+        const r = e.record || {};
+        if (e.changes.length) {
+            return h('div.small', e.changes.map((c) => h('div', /_id$/.test(c.field)
+                ? `${fieldName(c.field)} changed`
+                : `${fieldName(c.field)}: ${shown(c.before)} → ${shown(c.after)}`)));
+        }
+        if (e.entity_type === 'offeringPrice') return h('div.small', `${Number(r.amount)} ${r.currency_code || ''}`.trim());
+        if (e.entity_type === 'specialPrice') return h('div.small', `${Number(r.override_amount)} for ${label('scope', r.scope_type).toLowerCase()} ${r.scope_type === 'MARKET' ? '' : r.scope_reference_id}`.trim());
+        if (e.entity_type === 'tax') return h('div.small', `${Number(r.tax_rate)}%`);
+        return null;
+    }
+
+    function auditTable(items, empty) {
+        return table([
+            { label: 'When', render: (e) => date(e.occurred_at) },
+            { label: 'Who', render: (e) => titled(e.actor_label, ACTOR_KIND[e.actor_type] || null) },
+            { label: 'What', render: (e) => describeEvent(e) },
+            { label: 'Details', sortable: false, render: (e) => eventDetails(e) || h('span.muted', '—') },
+        ], items, { empty: empty || 'No changes recorded yet.', filter: false });
+    }
+
+    /** A "History" card for a version or offering, newest first, loading older entries on demand. */
+    function historyCard(query) {
+        if (!can('audit.read')) return null;
+        const body = h('div', h('div.empty', 'Loading history…'));
+        const more = h('button.btn.small.ghost', { type: 'button' }, 'Show older changes');
+        more.hidden = true;
+        let items = [];
+        let next = null;
+        const load = async () => {
+            more.disabled = true;
+            try {
+                const res = await api.get(`/audit?${query}&limit=20${next ? `&before=${next}` : ''}`);
+                items = items.concat(res.items);
+                next = res.next;
+                clear(body).appendChild(auditTable(items));
+                more.hidden = !next;
+            } catch (err) {
+                clear(body).appendChild(h('div.empty', errorText(err)));
+            } finally {
+                more.disabled = false;
+            }
+        };
+        more.addEventListener('click', load);
+        load();
+        return card('History', h('div', h('div.card-body.flush', body), h('div.card-body', more)), { id: 'history', meta: 'Every change, newest first' });
+    }
+
+    /**
+     * Four-eyes note on a draft or approved version: who changed it, and what that means for the
+     * next step. People who changed a version cannot approve it (nor release it, if the rule is on).
+     */
+    function fourEyesNote(version, contributors) {
+        const step = version.status === 'DRAFT' ? 'approve' : version.status === 'APPROVED' && me.rules && me.rules.fourEyesOnRelease ? 'release' : null;
+        if (!step || !contributors.length) return null;
+        const mine = me.user && contributors.some((c) => c.actor_id === me.user.id);
+        const names = contributors.map((c) => c.actor_label).join(', ');
+        return h(`div.callout${mine ? '.warn' : ''}`, h('div',
+            h('strong', mine ? `You changed this version, so someone else must ${step} it. ` : 'Four-eyes rule: '),
+            `Changed by ${names}. ${mine ? '' : `They cannot ${step} it; another person must.`}`));
+    }
+
+    async function activityView(params) {
+        const filters = new URLSearchParams();
+        for (const k of ['actor', 'action', 'from', 'to']) if (params.get(k)) filters.set(k, params.get(k));
+        const toIso = (day, endOfDay) => {
+            const d = new Date(`${day}T00:00`);
+            if (endOfDay) d.setDate(d.getDate() + 1);
+            return d.toISOString();
+        };
+        const query = new URLSearchParams();
+        if (filters.get('actor')) query.set('actor', filters.get('actor'));
+        if (filters.get('action')) query.set('action', filters.get('action'));
+        if (filters.get('from')) query.set('from', toIso(filters.get('from')));
+        if (filters.get('to')) query.set('to', toIso(filters.get('to'), true));
+
+        const areas = [
+            ['', 'Everything'], ['version', 'Versions and approvals'], ['offering', 'Offerings'], ['offeringPrice', 'Prices'],
+            ['specialPrice', 'Special prices'], ['productSpec', 'Products'], ['chargeSpec', 'Charges'], ['market', 'Markets'],
+            ['policyRule', 'Eligibility rules'], ['tax', 'Taxes'], ['glAccount', 'GL accounts'], ['category', 'Categories'],
+        ];
+        const f = h('form.form-grid', { novalidate: true },
+            field('Person', input('actor', { value: filters.get('actor') || '', placeholder: 'Name or email' })),
+            field('Area', select('action', areas.map(([value, text]) => ({ value, label: text })), { value: filters.get('action') || '' })),
+            field('From', input('from', { type: 'date', value: filters.get('from') || '' })),
+            field('To', input('to', { type: 'date', value: filters.get('to') || '' })),
+            h('div.field.submit', h('div.row',
+                h('button.btn.primary', { type: 'submit' }, 'Show'),
+                filters.toString() ? h('a.btn.ghost', { href: '#/activity' }, 'Clear') : null)));
+        f.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const next = new URLSearchParams();
+            for (const el of f.elements) if (el.name && el.value) next.set(el.name, el.value);
+            location.hash = `#/activity${next.toString() ? `?${next}` : ''}`;
+        });
+
+        const holder = h('div');
+        const more = h('button.btn.small.ghost', { type: 'button' }, 'Show older changes');
+        more.hidden = true;
+        let items = [];
+        let next = null;
+        const load = async () => {
+            more.disabled = true;
+            try {
+                const res = await api.get(`/audit?${query}&limit=50${next ? `&before=${next}` : ''}`);
+                items = items.concat(res.items);
+                next = res.next;
+                clear(holder).appendChild(auditTable(items, filters.toString() ? 'No changes match these filters.' : 'No changes recorded yet.'));
+                more.hidden = !next;
+            } finally {
+                more.disabled = false;
+            }
+        };
+        await load();
+        more.addEventListener('click', load);
+
+        return [
+            pageHead('Activity', { sub: 'Every change to this operator\'s catalogue: who made it, when, and what changed. The log cannot be edited or deleted.' }),
+            h('div.stack',
+                card('Filter', h('div.card-body', f)),
+                card('Changes', h('div', h('div.card-body.flush', holder), h('div.card-body', more)), { meta: 'Newest first' })),
+        ];
+    }
+
     // ---- connection ----------------------------------------------------------------------------------
 
     function renderSessionBar() {
@@ -297,7 +448,12 @@
     }
 
     async function versionView(id) {
-        const [version, offerings, specs] = await Promise.all([api.get(`/versions/${id}`), api.get(`/versions/${id}/offerings`), api.get('/product-specifications')]);
+        const [version, offerings, specs, contributors] = await Promise.all([
+            api.get(`/versions/${id}`),
+            api.get(`/versions/${id}/offerings`),
+            api.get('/product-specifications'),
+            api.get(`/versions/${id}/contributors`),
+        ]);
         const draft = version.status === 'DRAFT';
         const transitions = { DRAFT: ['APPROVED', 'RETIRED'], APPROVED: ['RELEASED', 'RETIRED'], RELEASED: ['RETIRED'], RETIRED: [] }[version.status];
         const verbs = {
@@ -306,7 +462,10 @@
             RETIRED: ['Retire', 'Retiring withdraws this version permanently. This cannot be undone.', 'Version retired'],
         };
         const needs = { APPROVED: 'version.approve', RELEASED: 'version.release', RETIRED: 'version.retire' };
-        const actions = transitions.filter((s) => can(needs[s])).map((s) => {
+        // Four-eyes: someone who changed this version is not offered approve (or release, when that rule is on).
+        const changedByMe = Boolean(me.user) && contributors.some((c) => c.actor_id === me.user.id);
+        const blocked = (s) => changedByMe && (s === 'APPROVED' || (s === 'RELEASED' && me.rules && me.rules.fourEyesOnRelease));
+        const actions = transitions.filter((s) => can(needs[s]) && !blocked(s)).map((s) => {
             const [verb, message, done] = verbs[s];
             return h(`button.btn${s === 'RETIRED' ? '.danger' : '.primary'}`, {
                 onclick: () => confirmAct(message, () => api.post(`/versions/${id}/transition`, { status: s }), done, { title: `${verb} ${version.version}?`, confirmLabel: verb, danger: s === 'RETIRED' }),
@@ -356,10 +515,12 @@
             }),
             h('div.stack',
                 lifecycle(version.status),
+                fourEyesNote(version, contributors),
                 draft
                     ? h('div.callout', h('div', 'Before approval, every offering needs at least one charge, and every charge needs a price in at least one market.'))
                     : lockedNote(version.status),
-                card('Offerings', h('div.card-body.flush', list), { meta: `${offerings.length} total`, foot: addOffering })),
+                card('Offerings', h('div.card-body.flush', list), { meta: `${offerings.length} total`, foot: addOffering }),
+                historyCard(`versionId=${id}`)),
         ];
     }
 
@@ -637,6 +798,7 @@
                     ['overview', 'Overview'], ['eligibility', 'Who can buy it'], ['charges', `Charges (${o.charges.length})`],
                     ['prices', `Prices (${o.rates.length})`], ['availability', 'Where it is sold'], ['rules', 'Combination rules'],
                     ['services', 'Network services'], ['categories', 'Categories'],
+                    ...(can('audit.read') ? [['history', 'History']] : []),
                 ]),
                 draft ? null : lockedNote(o.version_status),
                 h('div.grid-2',
@@ -649,7 +811,8 @@
                     card('Combination rules', h('div.card-body.flush', relTable), { id: 'rules', foot: addRel, addLabel: 'Add rule' })),
                 h('div.grid-2',
                     card('Network services', h('div.card-body.flush', svcTable), { id: 'services', foot: addSvc, addLabel: 'Add service' }),
-                    card('Categories', h('div.card-body', catList), { id: 'categories', meta: 'Display only', foot: addCat, addLabel: 'Add category' }))),
+                    card('Categories', h('div.card-body', catList), { id: 'categories', meta: 'Display only', foot: addCat, addLabel: 'Add category' })),
+                historyCard(`offeringId=${id}`)),
         ];
     }
 
@@ -1318,6 +1481,7 @@
         [/^#\/policies$/, () => policiesView(), 'policies'],
         [/^#\/finance$/, () => financeView(), 'finance'],
         [/^#\/categories$/, () => categoriesView(), 'categories'],
+        [/^#\/activity(?:\?(.*))?$/, (m) => activityView(new URLSearchParams(m[1] || '')), 'activity'],
     ];
 
     const skeleton = () => h('div.skel-page', { 'aria-busy': 'true', 'aria-label': 'Loading' },
@@ -1348,7 +1512,9 @@
         paletteIndex = null; // data may have changed
         try {
             // Permissions can change (operator switch, role granted or revoked), so they are re-read per page.
-            permissions = new Set((await api.get('/me')).permissions || []);
+            me = await api.get('/me');
+            permissions = new Set(me.permissions || []);
+            for (const el of document.querySelectorAll('[data-needs="audit.read"]')) el.hidden = !can('audit.read');
             const content = await route[1](hash.match(route[0]));
             if (seq !== renderSeq) return;
             clear(view).append(...[].concat(content));

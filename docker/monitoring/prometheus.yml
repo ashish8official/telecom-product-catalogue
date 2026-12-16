@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: product-catalogue
+    metrics_path: /metrics
+    # The API answers /metrics only with this token (METRICS_TOKEN on both sides).
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/metrics_token
+    static_configs:
+      # The API running on the host. Add one target per instance when there are several.
+      - targets: ["host.docker.internal:3000"]
+        labels: { environment: local }
+

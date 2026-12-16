@@ -80,7 +80,15 @@ function buildDbConfig(): { poolConfig: PoolConfig; database: string } {
     };
 }
 
-const db = buildDbConfig();
+const db = {
+    ...buildDbConfig(),
+    /**
+     * Database role each API request runs as, so row-level security confines it to one operator
+     * (migration 023). Set DB_APP_ROLE= (empty) only to diagnose; never in production.
+     */
+    appRole: process.env.DB_APP_ROLE === undefined ? 'catalogue_app' : process.env.DB_APP_ROLE.trim(),
+};
+if (db.appRole && !/^[a-z_][a-z0-9_]*$/.test(db.appRole)) throw new Error('DB_APP_ROLE must be a plain role name');
 const apiKeys = parseApiKeys(process.env.API_KEYS);
 
 /**
@@ -153,6 +161,18 @@ export const config = {
     logLevel: (process.env.LOG_LEVEL || (isTest ? 'silent' : 'info')).toLowerCase(),
     apiKeys,
     auth,
+    /**
+     * Four-eyes rule (docs/access-control.md §8): nobody approves a version whose content they changed.
+     * Release follows the same rule unless FOUR_EYES_ON_RELEASE=false (decision D4).
+     */
+    /** Database queries slower than this are logged as warnings and counted in /metrics. */
+    slowQueryMs: intFromEnv('LOG_SLOW_QUERY_MS', 500),
+    /**
+     * Bearer token Prometheus must send to read /metrics. Required in production (without it
+     * /metrics answers 404 there); optional in development.
+     */
+    metricsToken: process.env.METRICS_TOKEN || null,
+    fourEyesOnRelease: (process.env.FOUR_EYES_ON_RELEASE || 'true').toLowerCase() !== 'false',
     db,
     paths: {
         migrations: path.join(__dirname, '..', 'database', 'migrations'),

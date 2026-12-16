@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: product-catalogue
+    folder: Product Catalogue
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

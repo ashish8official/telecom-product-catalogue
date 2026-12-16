@@ -1,7 +1,8 @@
 import { NextFunction, Request, RequestHandler, Response, Router } from 'express';
 import { assertPermission, hasPermission, Permission, requirePermission } from '../../auth/permissions';
+import { config } from '../../config';
 import { pool } from '../../db/pool';
-import { asyncHandler, ctx } from '../../http/middleware';
+import { actorOf, asyncHandler, ctx } from '../../http/middleware';
 import {
     amount,
     code,
@@ -19,6 +20,7 @@ import { catalogueService } from '../../services/catalogueService';
 import { offeringService } from '../../services/offeringService';
 import { quoteOffering } from '../../services/pricingService';
 import { referenceDataService as ref } from '../../services/referenceDataService';
+import { listAudit, versionContributors } from '../../services/auditService';
 
 /**
  * Internal administration API used by the catalogue admin UI. It speaks the engine's own model
@@ -76,9 +78,33 @@ get('/me', ANY_CALLER, async (req) => {
         role: c.role,
         authMode: c.authMode,
         permissions: c.permissions,
+        rules: { fourEyesOnRelease: config.fourEyesOnRelease },
         ...(c.authMode === 'session' ? { user: { id: c.userId, email: c.userLabel }, roles: c.roles } : {}),
     };
 });
+
+// ---- audit log (docs/access-control.md §9) -------------------------------------------------------------
+get('/audit', need('audit.read'), async (req) => {
+    const q = parse(
+        z
+            .object({
+                versionId: uuid.optional(),
+                offeringId: uuid.optional(),
+                entityType: z.string().regex(/^[a-zA-Z]+$/).max(64).optional(),
+                entityId: uuid.optional(),
+                actor: z.string().trim().min(1).max(320).optional(),
+                action: z.string().regex(/^[a-zA-Z.]+$/).max(100).optional(),
+                from: isoDate.optional(),
+                to: isoDate.optional(),
+                before: z.coerce.number().int().positive().optional(),
+                limit: z.coerce.number().int().min(1).max(200).default(50),
+            })
+            .strict(),
+        req.query
+    );
+    return listAudit(t(req), q);
+});
+get('/versions/:id/contributors', need('catalogue.read'), (req) => versionContributors(t(req), id(req)));
 
 // ---- catalogues & versions -------------------------------------------------------------------------
 const catalogueInput = z.object({ name, description: z.string().max(4000).nullable().optional() }).strict();
@@ -118,7 +144,8 @@ patch('/versions/:id', need('catalogue.manage'), (req) =>
 );
 post(
     '/versions/:id/transition', lifecyclePermission,
-    (req) => catalogueService.transition(t(req), id(req), parse(z.object({ status: z.enum(['APPROVED', 'RELEASED', 'RETIRED']) }).strict(), req.body).status),
+    (req) =>
+        catalogueService.transition(t(req), id(req), parse(z.object({ status: z.enum(['APPROVED', 'RELEASED', 'RETIRED']) }).strict(), req.body).status, actorOf(req)),
     200
 );
 del('/versions/:id', need('catalogue.manage'), (req) => catalogueService.deleteVersion(t(req), id(req)));

@@ -5,6 +5,7 @@ Where each rule is enforced. "DB" means a constraint or trigger that holds for e
 | Rule | DB | Service | Test |
 |---|---|---|---|
 | Every catalogue table carries `tenant_id`; children reference parents by `(tenant_id, id)` composite FKs, so cross-tenant links are impossible | ✔ (003+) | queries always filter by tenant | test_003, tmf620 isolation tests |
+| An API request sees and writes only its operator's rows, even with an unfiltered query (row-level security; requests run as `catalogue_app` with `app.tenant_id`) | ✔ policies (023) | `runAsActor` sets role and operator per request; late queries after the request ends are refused | test_023, rls tests |
 | Catalogue version status only moves DRAFT → APPROVED → RELEASED → RETIRED | ✔ trigger (001) | `catalogueService.transition` | test_001, lifecycle tests |
 | Version content is editable only while DRAFT | ✔ triggers (019), SQLSTATE `CV001` | `assertDraft` / `editableOffering` | test_019, lifecycle tests |
 | Definitions used by a locked version are frozen (lifecycle fields excepted) | ✔ triggers (019) | — | test_019 |
@@ -20,6 +21,7 @@ Where each rule is enforced. "DB" means a constraint or trigger that holds for e
 | Policy rules conform to their schema | — (by design) | Ajv | unit + lifecycle tests |
 | `updated_at` reflects the last change | ✔ trigger (018) | — | test_018 |
 | Access control: standard roles cannot be deleted or renamed; grants and role permissions cannot cross operators; a grant names exactly one person or pending email; API keys and session ids stored only as SHA-256 hex; the audit log is append-only (no UPDATE, DELETE or TRUNCATE) | ✔ checks, FKs, triggers (021), SQLSTATE `AC001` | `accessService` | test_021, access tests |
+| Audit trail: every insert, update and delete on a catalogue table is recorded in the same transaction with the acting person; a person who changed a version cannot approve it (or release it, unless `FOUR_EYES_ON_RELEASE=false`) | ✔ triggers and `changed_version_content` (022) | `catalogueService.transition` → 403 `fourEyes` | test_022, audit tests |
 | Amounts fit `NUMERIC(16,6)` | ✔ type | zod: ≤10 integer, ≤6 fraction digits | lifecycle tests |
 
 ## Error mapping (HTTP)

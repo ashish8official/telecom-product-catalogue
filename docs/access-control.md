@@ -1,6 +1,6 @@
 # Access Control: Users, Roles and Permissions
 
-> **Status: APPROVED (2026-12-16) with the recommended defaults in §12.** Phases 1 (model, migration `021_access_control`), 2 (sign-in) and 3 (enforcement) are implemented; phases 4–5 are pending. D3: Microsoft Entra ID (Free tier).
+> **Status: APPROVED (2026-12-16) with the recommended defaults in §12.** Phases 1 (model, migration `021_access_control`), 2 (sign-in), 3 (enforcement) and 4 (audit trail and four-eyes, migration `022_audit_trail`) are implemented; phase 5 is pending. D3: Microsoft Entra ID (Free tier).
 
 ## 1. Why
 
@@ -214,11 +214,21 @@ When a version moves to **Approved**, the server checks the audit log for everyo
 
 ## 9. Audit log
 
-- Written by the service layer **in the same transaction** as the change, so a change cannot exist without its record.
+- Written **in the same transaction** as the change, so a change cannot exist without its record, and a refused change leaves none.
+- **Implementation (phase 4, migration 022)** — a deliberate change from "written by the service layer": row triggers (`audit_row_change`) on the 23 catalogue tables write the events, so no code path (console, TMF620, TMF674, scripts, a future service) can skip them. The person comes from per-connection settings (`app.actor_type`, `app.actor_id`, `app.actor_label`, `app.tenant_id`, `app.request_id`) that the API sets on a dedicated connection for each write request (`runAsActor` in `db/pool.ts`). Changes made with no such settings (seeds, migrations, direct SQL) are recorded as `SYSTEM`, "database user <name>". Updates that change only `updated_at` are not recorded. Version status changes are recorded as `version.approve`, `version.release`, `version.retire`. Rolling back 022 removes the triggers and keeps the events.
+- Actions are `<entity>.<create|update|delete>`, with entity names in API vocabulary (`offering`, `offeringPrice`, `specialPrice`, `productSpec`, `glAccount` …), never table names.
+- **Read API**: `GET /api/internal/audit` (`audit.read`) — filters `versionId`, `offeringId` (the offering, everything attached to it and special prices on its prices), `entityType`, `entityId`, `actor` (part of name or email), `action` (exact, or an entity prefix such as `offering`), `from`, `to`; newest first, `limit` ≤ 200, paged with `before` = the `next` id returned. Each item carries the record and, for updates, the changed fields. `GET /api/internal/versions/:id/contributors` (`catalogue.read`) lists the people who changed a version.
 - Contents: time, actor type and id (and a readable label, kept even if the user is later removed), action (e.g. `price.update`), entity type and id, catalogue version, **before** and **after** values as JSON, and the request id.
 - **Append-only**: a database trigger rejects UPDATE and DELETE on `audit_event`. Retention or archiving is done by moving whole partitions, never by editing rows.
 - Viewable in the console by role holders with `audit.read`, as an "Activity" page and a "History" panel on each offering and version, filterable by person, date and action.
 - Sign-ins, sign-outs, refused requests, role grants and API key changes are recorded too.
+
+### Four-eyes (implemented in phase 4)
+
+- A signed-in person who changed a version's content (any audit event on that version other than the lifecycle steps) **cannot approve it**; the server answers 403 *"You changed version v2, so someone else must approve it"* with `details.rule = "fourEyes"`. The check is `changed_version_content(tenant, version, user)` inside the transition transaction.
+- **Release** follows the same rule unless `FOUR_EYES_ON_RELEASE=false` (server-wide; a per-operator setting would need a new table and is not in the domain model — flagged as a gap).
+- API keys and development mode carry no personal identity, so the rule cannot apply to them; production should use signed-in people for approval.
+- The console hides Approve (and Release, when the rule is on) from people who changed the version, and the version page names who changed it.
 
 ## 10. Phasing
 
@@ -227,7 +237,7 @@ When a version moves to **Approved**, the server checks the audit log for everyo
 | **1. Model** ✅ done | Migration `021` (with rollback and constraint tests), standard roles for every operator (`ensure_standard_roles()`), `npm run access:grant / access:revoke / access:list` |
 | **2. Sign-in** ✅ done | Entra ID (OIDC) login, sessions, operator picker, dev sign-in mode with demo people, sign-out; tested against a simulated Entra ID |
 | **3. Enforcement** ✅ done | A permission on every route (internal, TMF620, TMF674), deny-by-default and per-role tests, `/me` with permissions, console hides unavailable actions |
-| **4. Audit & four-eyes** | `audit_event` writes in all services, Activity and History views, four-eyes check on approve and release |
+| **4. Audit & four-eyes** ✅ done | Audit triggers on every catalogue table (migration `022`), Activity page and History panels, four-eyes check on approve and release. User guide: [user-guide.md](user-guide.md) |
 | **5. Administration** | Users & roles page, API keys page (create, rotate, revoke), custom roles if chosen |
 | **Later** | Market-scoped grants (e.g. pricing only for Delhi), SCIM user provisioning from the identity provider, OAuth2 client credentials for machine clients |
 

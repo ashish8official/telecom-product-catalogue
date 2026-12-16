@@ -1,5 +1,6 @@
-import { pool, withTransaction } from '../db/pool';
-import { badRequest, conflict, notFound, unprocessable } from '../http/errors';
+import { config } from '../config';
+import { Actor, Db, pool, withTransaction } from '../db/pool';
+import { badRequest, conflict, forbidden, notFound, unprocessable } from '../http/errors';
 import { CatalogueStatus, catalogueRepository, VersionSummary } from '../repositories/catalogueRepository';
 
 /**
@@ -13,6 +14,21 @@ const TRANSITIONS: Record<CatalogueStatus, CatalogueStatus[]> = {
     RELEASED: ['RETIRED'],
     RETIRED: [],
 };
+
+/**
+ * Four-eyes rule: a person who changed a version's content (per the audit log) may not approve it,
+ * nor release it unless FOUR_EYES_ON_RELEASE=false. Applies to signed-in people; API keys and
+ * development mode have no personal identity (docs/access-control.md §8).
+ */
+async function assertFourEyes(db: Db, tenantId: string, version: VersionSummary, target: CatalogueStatus, actor?: Actor) {
+    const applies = target === 'APPROVED' || (target === 'RELEASED' && config.fourEyesOnRelease);
+    if (!applies || actor?.type !== 'USER' || !actor.id) return;
+    const res = await db.query('SELECT changed_version_content($1, $2, $3) AS changed', [tenantId, version.id, actor.id]);
+    if (res.rows[0].changed) {
+        const step = target === 'APPROVED' ? 'approve' : 'release';
+        throw forbidden(`You changed version ${version.version}, so someone else must ${step} it`, { rule: 'fourEyes' });
+    }
+}
 
 export const catalogueService = {
     listCatalogues: (tenantId: string) => catalogueRepository.listCatalogues(pool, tenantId),
@@ -71,7 +87,7 @@ export const catalogueService = {
         return catalogueRepository.updateVersion(pool, tenantId, id, input);
     },
 
-    async transition(tenantId: string, id: string, target: CatalogueStatus) {
+    async transition(tenantId: string, id: string, target: CatalogueStatus, actor?: Actor) {
         return withTransaction(async (tx) => {
             const current = await catalogueRepository.getVersion(tx, tenantId, id, { forUpdate: true });
             if (!current) throw notFound('Catalogue version', id);
@@ -85,6 +101,7 @@ export const catalogueService = {
                 const problems = await catalogueRepository.readinessProblems(tx, tenantId, id);
                 if (problems.length) throw unprocessable(`Catalogue version ${current.version} is not ready to be ${target.toLowerCase()}`, problems);
             }
+            await assertFourEyes(tx, tenantId, current, target, actor);
             if (target === 'RELEASED' && current.valid_to && current.valid_to <= new Date()) {
                 throw unprocessable('valid_to is in the past; this version would never be in force');
             }

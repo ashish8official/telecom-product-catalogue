@@ -19,7 +19,8 @@
     "build:release": "node scripts/build-release.js",
     "access:grant": "ts-node --transpile-only scripts/access.ts grant",
     "access:revoke": "ts-node --transpile-only scripts/access.ts revoke",
-    "access:list": "ts-node --transpile-only scripts/access.ts list"
+    "access:list": "ts-node --transpile-only scripts/access.ts list",
+    "load-test": "ts-node --transpile-only scripts/load-test.ts"
   },
   "keywords": [],
   "author": "",
@@ -34,12 +35,14 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@types/autocannon": "^7.12.7",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.4.0",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "autocannon": "^8.0.0",
     "jest": "^30.4.2",
     "supertest": "^7.2.2",
     "ts-jest": "^29.4.12",

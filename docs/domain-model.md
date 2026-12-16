@@ -160,7 +160,7 @@ This section defines the core TM Forum (TMF620) entities that represent the prod
 
 ## SECTION D — Access control (migration 021)
 
-> **Status: approved; tables created by migration 021 (phase 1).** Nothing reads them yet: sign-in (phase 2) and permission checks (phase 3) follow. Design and rationale: [access-control.md](access-control.md).
+> **Status: implemented.** Tables from migration 021; sign-in, permission checks, and (migration 022) the audit triggers and four-eyes function are in use. Design and rationale: [access-control.md](access-control.md).
 >
 > **Approved exceptions to principle 9** (`tenant_id` on every table): `permission` is global reference data (like `currency_master`); `app_user` and `user_session` describe people, not catalogue content. Every tenant-specific fact about a person lives in the tenant-scoped `user_role`.
 
@@ -190,7 +190,8 @@ This section defines the core TM Forum (TMF620) entities that represent the prod
 * **`audit_event`**: append-only record of every change, sign-in and refused request.
   * **Key Fields**: id (bigint), tenant_id (nullable only for sign-in events before an operator is chosen), occurred_at, actor_type (`USER` / `API_CLIENT` / `SYSTEM`), actor_id, actor_label, action, entity_type, entity_id, catalogue_version_id, before_json, after_json, request_id.
   * **Constraint**: UPDATE and DELETE rejected by trigger. Written in the same transaction as the change.
-  * **Four-eyes**: whoever has `audit_event` rows changing a version's content cannot approve or release that version (enforced in the service layer).
+  * **Written by** row triggers on every catalogue table (migration 022, function `audit_row_change`), with the actor taken from `app.*` connection settings; `SYSTEM` when none are set.
+  * **Four-eyes**: `changed_version_content(tenant_id, version_id, user_id)` is true when that person has audit events changing the version's content; the service layer then refuses approval (and release, unless `FOUR_EYES_ON_RELEASE=false`).
 
 ## Infrastructure tables
 

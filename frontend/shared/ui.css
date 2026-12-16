@@ -554,3 +554,6 @@ body.signed-out > header, body.signed-out > .shell, body.signed-out > main { dis
     font: 600 12px/1 var(--font-display);
 }
 .avatar.small { width: 22px; height: 22px; font-size: 10px; }
+
+/* The hidden attribute always wins over display rules (e.g. nav links shown only with a permission). */
+[hidden] { display: none !important; }

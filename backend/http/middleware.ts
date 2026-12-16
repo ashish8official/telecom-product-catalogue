@@ -3,10 +3,11 @@ import { NextFunction, Request, Response } from 'express';
 import { Permission, PERMISSIONS, READER_PERMISSIONS } from '../auth/permissions';
 import { sessionUser } from '../auth/sessions';
 import { ApiRole, config, isUuid } from '../config';
-import { pool } from '../db/pool';
+import { Actor, pool, RequestEndedError, runAsActor } from '../db/pool';
 import { operatorAccess } from '../services/accessService';
 import { AppError, badRequest, forbidden, toAppError, unauthorized } from './errors';
 import { logger } from './logger';
+import { metrics } from './metrics';
 
 export interface RequestContext {
     requestId: string;
@@ -21,6 +22,8 @@ export interface RequestContext {
     userLabel?: string;
     /** Their roles in this operator (session mode only). */
     roles?: string[];
+    /** Short SHA-256 fingerprint identifying the API key in the audit log (api-key mode only). */
+    apiKeyFingerprint?: string;
 }
 
 const READ_ONLY = new Set<Permission>(READER_PERMISSIONS);
@@ -48,10 +51,23 @@ export function requestId(req: Request, res: Response, next: NextFunction): void
     next();
 }
 
+const API_MOUNTS = ['/api/internal', '/productCatalogManagement/v5', '/geographicSiteManagement/v5', '/auth'];
+
+/** The route pattern a request matched, e.g. "/api/internal/offerings/:id" — never the raw URL, so metric labels stay few. */
+function routeLabel(req: Request): string {
+    const url = req.originalUrl.split('?')[0];
+    if (['/health', '/ready', '/metrics'].includes(url)) return url;
+    const mount = API_MOUNTS.find((m) => url === m || url.startsWith(m + '/'));
+    if (mount) return req.route?.path ? mount + String(req.route.path) : `${mount} (no route)`;
+    if (/^\/(admin|viewer|assets)(\/|$)/.test(url) || url === '/') return 'static';
+    return '(no route)';
+}
+
 export function accessLog(req: Request, res: Response, next: NextFunction): void {
     const started = process.hrtime.bigint();
     res.on('finish', () => {
-        if (req.path === '/health' || req.path === '/ready') return;
+        metrics.httpRequest(req.method, routeLabel(req), res.statusCode, Number(process.hrtime.bigint() - started) / 1e9);
+        if (req.path === '/health' || req.path === '/ready' || req.path === '/metrics') return;
         logger.info('request', {
             requestId: req.requestId,
             method: req.method,
@@ -98,7 +114,7 @@ const isWrite = (req: Request) => req.method !== 'GET' && req.method !== 'HEAD' 
  *      where they hold an unexpired role. Writes also need the x-requested-with header (CSRF guard).
  *   3. AUTH_MODE=open (development only): x-tenant-id is trusted and the caller is admin.
  */
-export async function tenantContext(req: Request, _res: Response, next: NextFunction): Promise<void> {
+export async function tenantContext(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
         const bearer = req.header('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
         const apiKey = req.header('x-api-key') || bearer;
@@ -111,7 +127,14 @@ export async function tenantContext(req: Request, _res: Response, next: NextFunc
             if (headerTenant && headerTenant.toLowerCase() !== entry.tenantId) {
                 throw forbidden('x-tenant-id does not match the tenant of the API key');
             }
-            req.ctx = { requestId: req.requestId, tenantId: entry.tenantId, role: entry.role, authMode: 'api-key', permissions: keyPermissions(entry.role) };
+            req.ctx = {
+                requestId: req.requestId,
+                tenantId: entry.tenantId,
+                role: entry.role,
+                authMode: 'api-key',
+                permissions: keyPermissions(entry.role),
+                apiKeyFingerprint: crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 8),
+            };
         } else if (mode === 'keys') {
             throw unauthorized(apiKey ? 'The API key is not valid' : 'An API key is required (x-api-key header or Authorization: Bearer)');
         } else if (mode === 'dev' || mode === 'oidc') {
@@ -142,10 +165,28 @@ export async function tenantContext(req: Request, _res: Response, next: NextFunc
             // Development only: no identity, so everything is allowed.
             req.ctx = { requestId: req.requestId, tenantId: headerTenant.toLowerCase(), role: 'admin', authMode: 'dev-header', permissions: [...PERMISSIONS] };
         }
-        next();
+        // Every request runs on its own connection as this operator only (row-level security,
+        // migration 023); changes are recorded in the audit log with who made them (migration 022).
+        const { done } = await runAsActor(actorOf(req), () => next());
+        res.once('finish', done);
+        res.once('close', done);
+        // The caller may have gone away while the request waited for a connection: then 'close'
+        // has already fired and would never call done, leaking the connection.
+        if (res.writableFinished || res.destroyed || req.socket?.destroyed) void done();
     } catch (err) {
         next(err);
     }
+}
+
+/** Who is acting, as recorded in the audit log. API keys are identified by a fingerprint, never the key. */
+export function actorOf(req: Request): Actor {
+    const c = ctx(req);
+    const base = { tenantId: c.tenantId, requestId: req.requestId };
+    if (c.authMode === 'session') return { ...base, type: 'USER', id: c.userId, label: c.userLabel ?? 'unknown user' };
+    if (c.authMode === 'api-key') {
+        return { ...base, type: 'API_CLIENT', label: `API key ${c.apiKeyFingerprint} (${c.role})` };
+    }
+    return { ...base, type: 'SYSTEM', label: 'development mode (no sign-in)' };
 }
 
 export function ctx(req: Request): RequestContext {
@@ -161,6 +202,11 @@ export const asyncHandler =
     };
 
 function logIfServerError(err: unknown, appErr: AppError, req: Request): void {
+    if (err instanceof RequestEndedError) {
+        // Not a fault: the caller went away before the answer was ready.
+        logger.info('request abandoned by caller', { requestId: req.requestId, path: req.originalUrl });
+        return;
+    }
     if (appErr.status >= 500) {
         logger.error('unhandled error', {
             requestId: req.requestId,

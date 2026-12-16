@@ -14,7 +14,9 @@ It covers commercial configuration only. Subscribers, usage and provisioning bel
 - **Rich charge logic.** Charges stack by priority and can be fixed amounts or a percentage of earlier charges. Tax and general-ledger codes come with every price line.
 - **Eligibility.** Rules such as "corporate accounts only" or "KYC verified", each validated against a JSON Schema. Markets can be excluded, and exclusions cover every market below.
 - **Standards-based integration.** TMF620 Product Catalog and TMF674 Geographic Site APIs with paging, field selection and the TMF error format. Internal table names never leak into the APIs.
-- **Multi-tenant by design.** `tenant_id` on every row, foreign keys that cannot cross tenants, and API keys that decide the tenant and whether a caller can write.
+- **Multi-tenant by design.** `tenant_id` on every row, foreign keys that cannot cross tenants, and PostgreSQL row-level security: each request can only see and change its own operator's rows, even if a query forgets to filter.
+- **Roles, review and a full change history.** Sign-in with Microsoft Entra ID; seven standard roles; a permission on every route. Every change is recorded with who made it and the old and new values. Nobody can approve or release a version they changed (four-eyes).
+- **Ready to operate.** Prometheus metrics with alert rules and a Grafana dashboard, slow-query warnings, and a load test with response-time targets.
 - **Two web apps, no build step.** An administration console with global search, keyboard shortcuts, sortable tables and a price simulator, and a catalogue viewer that uses only the public APIs, as an external CRM would.
 - **Exact money.** Amounts are `NUMERIC(16,6)` in PostgreSQL and fixed-point in the engine. Floating point never touches a price.
 
@@ -104,8 +106,11 @@ Details: [docs/seed-fixture.md](docs/seed-fixture.md).
 | **Offering page** | Charges, prices per market, special prices, eligibility rules, availability, combination rules, network services, categories |
 | **Price simulator** | Exactly what a customer pays, and why: availability, eligibility, every charge, special prices, tax and GL account |
 | **Reference data** | Products, charges, network services, markets, currencies, eligibility rules, tax, GL accounts, categories, each with edit and delete |
+| **Activity** (*Governance*) | Every change in the operator: who, when, what, with old and new values; filter by person, area and dates |
 
 Anything still in use cannot be deleted, and anything a released version depends on cannot be changed. The reason is shown in the form.
+
+**Roles and review.** The console shows only what your roles allow. Changes are prepared in a draft, approved by someone who did not change it, and released by a release manager. Version and offering pages have a **History** panel. Step by step: [docs/user-guide.md](docs/user-guide.md).
 
 ### Keyboard shortcuts
 
@@ -205,7 +210,13 @@ Set in `backend/.env` (see `backend/.env.example`):
 | `API_KEYS` | `key:tenant-uuid:admin\|reader` entries separated by `;`. Required when `NODE_ENV=production` |
 | `PUBLIC_BASE_URL` | Base URL used in API `href` values |
 | `CORS_ORIGINS` | Extra browser origins allowed to call the API |
-| `LOG_LEVEL` | `debug`, `info`, `warn`, `error` |
+| `LOG_LEVEL` | `debug`, `info`, `warn`, `error`, `silent` |
+| `AUTH_MODE` | `oidc` (Entra ID sign-in), `dev` (demo people), `keys` (API keys only), `open` (development only). See [docs/access-control.md](docs/access-control.md) |
+| `FOUR_EYES_ON_RELEASE` | `false` lets someone who changed a version still release it (approval always needs a second person). Default `true` |
+| `METRICS_TOKEN` | Token Prometheus must send to read `/metrics`; required in production |
+| `LOG_SLOW_QUERY_MS` | Queries slower than this are logged and counted (default 500) |
+| `DB_APP_ROLE` | Database role each request runs as for row-level security (default `catalogue_app`) |
+| `PGPOOL_MAX` | Database connections per API process (default 10) |
 
 ## Development
 
@@ -214,18 +225,20 @@ All commands run in `backend/`.
 | Command | What it does |
 |---|---|
 | `npm start` | Run the API and both web apps |
-| `npm test` | Unit and API tests (Jest, 91 tests). Uses a separate `catalogue_test` database, created and seeded automatically |
+| `npm test` | Unit and API tests (Jest, 154 tests). Uses a separate `catalogue_test` database, created and seeded automatically |
 | `npm run test:db` | SQL constraint tests, each rolled back |
 | `npm run typecheck` | TypeScript check |
 | `npm run db:migrate` / `db:rollback [n]` / `db:status` | Database migrations |
 | `npm run db:verify-rollback` | Applies, reverts and re-applies every migration on a scratch database |
 | `npm run db:seed` | Load the demo operators |
 | `npm run smoke -- <url>` | Post-deploy checks against a running server |
+| `npm run load-test -- --url <url> --key <reader key>` | Load test with response-time targets; reads only. See [docs/operations.md](docs/operations.md) |
 | `npm run access:grant -- --tenant <id> --email <email> --role <role>` | Give a person a role in an operator (also `access:revoke`, `access:list`). See [docs/access-control.md](docs/access-control.md) |
 | `npm run db:seed -- --file 018_demo_users.sql` | Load only the demo people for `AUTH_MODE=dev` sign-in (keeps your catalogue data) |
 
-**Sign-in:** set `AUTH_MODE=dev` to sign in as demo people, or `AUTH_MODE=oidc` to use Microsoft Entra ID (Free tier). Setup: [docs/entra-id-setup.md](docs/entra-id-setup.md).
 | `npm run build:release` | Self-contained zip in `release/` (compiled code + dependencies) for sharing |
+
+**Sign-in:** set `AUTH_MODE=dev` to sign in as demo people, or `AUTH_MODE=oidc` to use Microsoft Entra ID (Free tier). Setup: [docs/entra-id-setup.md](docs/entra-id-setup.md).
 
 CI (GitHub Actions) runs the type check, the rollback check, the SQL tests and the Jest suite on every pull request.
 
@@ -234,12 +247,15 @@ backend/    API server: api/ (tmf620, tmf674, internal), services/, repositories
 database/   migrations/ (each with a rollback), tests/, seeds/
 frontend/   catalogue-admin/, catalogue-viewer/, shared/ (styles, helpers)
 docs/       architecture, domain model, constraints, pricing, markets, policies, TM Forum mapping, seed data
-docker/     Dockerfile
+docker/     Dockerfile, monitoring/ (Prometheus, alert rules, Alertmanager, Grafana dashboard)
 ```
 
 ## Documentation
 
+- [User guide: roles, review and change history](docs/user-guide.md)
 - [Architecture](docs/architecture.md) · [Domain model](docs/domain-model.md) · [Constraints](docs/constraints.md)
+- [Access control](docs/access-control.md) · [Entra ID setup](docs/entra-id-setup.md)
+- [Operations: row-level security, monitoring, load testing](docs/operations.md)
 - [Pricing engine](docs/pricing-engine.md) · [Resolution engine](docs/resolution-engine.md)
 - [Market resolution](docs/market-resolution.md) · [Policy engine](docs/policy-engine.md)
 - [TM Forum alignment](docs/tmforum-alignment.md) · [Seed data](docs/seed-fixture.md)
