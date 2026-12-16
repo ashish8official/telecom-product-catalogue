@@ -221,6 +221,10 @@ All commands run in `backend/`.
 | `npm run db:verify-rollback` | Applies, reverts and re-applies every migration on a scratch database |
 | `npm run db:seed` | Load the demo operators |
 | `npm run smoke -- <url>` | Post-deploy checks against a running server |
+| `npm run access:grant -- --tenant <id> --email <email> --role <role>` | Give a person a role in an operator (also `access:revoke`, `access:list`). See [docs/access-control.md](docs/access-control.md) |
+| `npm run db:seed -- --file 018_demo_users.sql` | Load only the demo people for `AUTH_MODE=dev` sign-in (keeps your catalogue data) |
+
+**Sign-in:** set `AUTH_MODE=dev` to sign in as demo people, or `AUTH_MODE=oidc` to use Microsoft Entra ID (Free tier). Setup: [docs/entra-id-setup.md](docs/entra-id-setup.md).
 | `npm run build:release` | Self-contained zip in `release/` (compiled code + dependencies) for sharing |
 
 CI (GitHub Actions) runs the type check, the rollback check, the SQL tests and the Jest suite on every pull request.

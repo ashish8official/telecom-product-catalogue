@@ -158,6 +158,40 @@ This section defines the core TM Forum (TMF620) entities that represent the prod
 * **Published version**: per catalogue, the RELEASED version with the latest `valid_from` that has started and not ended. Releasing a newer version supersedes the old one for readers without editing it.
 * **Cloning** a version deep-copies offerings, components, rates, restrictions, relationships, policy and category mappings, and carries active/future price overrides onto the copied rates.
 
+## SECTION D — Access control (migration 021)
+
+> **Status: approved; tables created by migration 021 (phase 1).** Nothing reads them yet: sign-in (phase 2) and permission checks (phase 3) follow. Design and rationale: [access-control.md](access-control.md).
+>
+> **Approved exceptions to principle 9** (`tenant_id` on every table): `permission` is global reference data (like `currency_master`); `app_user` and `user_session` describe people, not catalogue content. Every tenant-specific fact about a person lives in the tenant-scoped `user_role`.
+
+* **`permission`** (global reference data): the fixed permission codes.
+  * **Key Fields**: code (PK, e.g. `price.edit`), description, category.
+  * Seeded by migration; changed only with the code that checks it.
+* **`app_user`** (global): a person known through single sign-on.
+  * **Key Fields**: id, idp_issuer, idp_subject, email, display_name, status (`ACTIVE` / `DISABLED`), created_at, last_login_at.
+  * **Constraint**: UNIQUE(idp_issuer, idp_subject); email stored lower-case. No password column.
+  * **Pending grants**: a `user_role` granted by email before the person's first sign-in is linked on first login.
+* **Functions**: `standard_roles()` lists the seven standard roles and their permissions; `ensure_standard_roles(tenant_id)` creates any that are missing for an operator (idempotent; run by the migration for existing operators and by the seed).
+* **`role`**: a named bundle of permissions for one operator.
+  * **Key Fields**: id, tenant_id, code, name, description, is_standard.
+  * **Constraint**: UNIQUE(tenant_id, code). Standard roles (`viewer`, `product_manager`, `pricing_manager`, `approver`, `release_manager`, `finance`, `operator_admin`) cannot be deleted.
+* **`role_permission`**: which permissions a role has.
+  * **Key Fields**: tenant_id, role_id, permission_code.
+  * **FK**: (tenant_id, role_id) → role; permission_code → permission. **Constraint**: UNIQUE(tenant_id, role_id, permission_code).
+* **`user_role`**: a person's role in an operator.
+  * **Key Fields**: tenant_id, user_id (nullable until first sign-in), pending_email, role_id, granted_by, granted_at, expires_at.
+  * **FK**: user_id → app_user; (tenant_id, role_id) → role. **Constraint**: exactly one of user_id / pending_email; UNIQUE per tenant, person and role.
+* **`api_client`**: a machine client (CRM, order management, billing).
+  * **Key Fields**: id, tenant_id, name, key_prefix, key_hash (SHA-256; the key itself is never stored), role_id, status (`ACTIVE` / `REVOKED`), created_by, created_at, expires_at, last_used_at.
+  * **FK**: (tenant_id, role_id) → role. **Constraint**: UNIQUE(key_hash).
+* **`user_session`** (global): admin console sign-in sessions.
+  * **Key Fields**: id_hash (PK; the cookie value is never stored), user_id, created_at, last_seen_at, expires_at, user_agent.
+  * **FK**: user_id → app_user (cascade).
+* **`audit_event`**: append-only record of every change, sign-in and refused request.
+  * **Key Fields**: id (bigint), tenant_id (nullable only for sign-in events before an operator is chosen), occurred_at, actor_type (`USER` / `API_CLIENT` / `SYSTEM`), actor_id, actor_label, action, entity_type, entity_id, catalogue_version_id, before_json, after_json, request_id.
+  * **Constraint**: UPDATE and DELETE rejected by trigger. Written in the same transaction as the change.
+  * **Four-eyes**: whoever has `audit_event` rows changing a version's content cannot approve or release that version (enforced in the service layer).
+
 ## Infrastructure tables
 
 * **`schema_migrations`**: version, name, checksum, applied_at — written by the migration runner (backend/db/migrator.ts). Not a catalogue table and carries no tenant_id.
@@ -187,3 +221,7 @@ This section defines the core TM Forum (TMF620) entities that represent the prod
 * tax_mapping --FK--> charge_specification, tax_configuration
 * journal_mapping --FK--> charge_specification, journal_configuration
 * market_master --FK--> market_master (parent), currency_master
+* role_permission --FK--> role, permission
+* user_role --FK--> app_user, role
+* api_client --FK--> role
+* user_session --FK--> app_user

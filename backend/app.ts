@@ -2,6 +2,8 @@ import path from 'path';
 import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
 import { internalRouter } from './api/internal/routes';
+import { permissionTable } from './auth/permissions';
+import { authRouter } from './auth/routes';
 import { BASE_PATH } from './api/tmf620/adapter';
 import { tmf620Router } from './api/tmf620/routes';
 import { BASE_PATH_674, tmf674Router } from './api/tmf674/routes';
@@ -12,7 +14,6 @@ import {
     accessLog,
     jsonErrorHandler,
     requestId,
-    requireAdminForWrites,
     securityHeaders,
     tenantContext,
     tmfErrorHandler,
@@ -48,21 +49,40 @@ export function createApp() {
         }
     });
 
-    // Tells the bundled UIs how to authenticate. Reveals only whether API keys are required.
-    app.get('/api/auth-mode', (_req, res) => void res.json({ apiKeysRequired: config.apiKeys.size > 0 }));
+    // Console sign-in (Entra ID or demo users) and the public description of how this server signs people in.
+    app.use('/auth', authRouter);
+    app.use('/auth', jsonErrorHandler);
+    app.get('/api/auth-mode', (_req, res) =>
+        void res.json({
+            mode: config.auth.mode,
+            apiKeysRequired: config.auth.mode === 'keys',
+            signIn: config.auth.mode === 'dev' || config.auth.mode === 'oidc',
+            providerName: config.auth.mode === 'oidc' ? config.auth.oidc.providerName : config.auth.mode === 'dev' ? 'demo users' : null,
+        })
+    );
 
     // TMF620 adapter layer: the external integration surface.
-    app.use(BASE_PATH, tenantContext, requireAdminForWrites, tmf620Router);
+    // Every TMF operation is listed with its permission; anything not listed is refused.
+    const tmf620Permissions = permissionTable([
+        { method: 'GET', path: /^\/(productSpecification|productOffering|productOfferingPrice|catalog|category)(\/[^/]+)?$/, permission: 'catalogue.read' },
+        { method: 'POST', path: /^\/productSpecification$/, permission: 'productSpec.manage' },
+        { method: 'PATCH', path: /^\/productSpecification\/[^/]+$/, permission: 'productSpec.manage' },
+        { method: 'DELETE', path: /^\/productSpecification\/[^/]+$/, permission: 'productSpec.manage' },
+        { method: 'POST', path: /^\/productOffering$/, permission: 'offering.edit' },
+        { method: 'PATCH', path: /^\/productOffering\/[^/]+$/, permission: 'offering.edit' },
+        { method: 'DELETE', path: /^\/productOffering\/[^/]+$/, permission: 'offering.edit' },
+    ]);
+    app.use(BASE_PATH, tenantContext, tmf620Permissions, tmf620Router);
     app.use(BASE_PATH, (req: Request, _res: Response, next: NextFunction) => next(notFound('Resource', req.path)));
     app.use(BASE_PATH, tmfErrorHandler);
 
     // TMF674 (read-only): the markets prices refer to, with their hierarchy.
-    app.use(BASE_PATH_674, tenantContext, requireAdminForWrites, tmf674Router);
+    app.use(BASE_PATH_674, tenantContext, permissionTable([{ method: 'GET', path: /^\/geographicSite(\/[^/]+)?$/, permission: 'catalogue.read' }]), tmf674Router);
     app.use(BASE_PATH_674, (req: Request, _res: Response, next: NextFunction) => next(notFound('Resource', req.path)));
     app.use(BASE_PATH_674, tmfErrorHandler);
 
     // Internal administration API for the catalogue admin UI.
-    app.use('/api/internal', tenantContext, requireAdminForWrites, internalRouter);
+    app.use('/api/internal', tenantContext, internalRouter);
     app.use('/api/internal', (req: Request, _res: Response, next: NextFunction) => next(notFound('Endpoint', req.path)));
     app.use('/api/internal', jsonErrorHandler);
 

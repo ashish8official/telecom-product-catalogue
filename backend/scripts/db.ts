@@ -6,7 +6,7 @@
  *   ts-node scripts/db.ts rollback [n]       revert the last n migrations (default 1)
  *   ts-node scripts/db.ts status             list migrations and whether they are applied
  *   ts-node scripts/db.ts baseline <version> mark migrations up to <version> as applied without running them
- *   ts-node scripts/db.ts seed               load database/seeds/*.sql (demo tenant only)
+ *   ts-node scripts/db.ts seed [--file x.sql] load database/seeds/*.sql (or one file), demo tenants only
  *   ts-node scripts/db.ts test               run database/tests/*.sql, each rolled back afterwards
  *   ts-node scripts/db.ts verify-rollback    up -> down -> up on a throwaway database
  *
@@ -63,7 +63,8 @@ async function main(): Promise<void> {
                 break;
             }
             case 'seed': {
-                const files = await tasks.runSeeds(client);
+                const fileArg = process.argv.indexOf('--file');
+                const files = await tasks.runSeeds(client, fileArg > 0 ? process.argv[fileArg + 1] : undefined);
                 log(`seeded ${database} from ${files.join(', ')}`);
                 break;
             }

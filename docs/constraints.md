@@ -19,6 +19,7 @@ Where each rule is enforced. "DB" means a constraint or trigger that holds for e
 | No circular market / category / REQUIRES-UPGRADE chains | functions `check_*_cycle` | called before writes, under an advisory lock | test_007/009/010, lifecycle tests |
 | Policy rules conform to their schema | — (by design) | Ajv | unit + lifecycle tests |
 | `updated_at` reflects the last change | ✔ trigger (018) | — | test_018 |
+| Access control: standard roles cannot be deleted or renamed; grants and role permissions cannot cross operators; a grant names exactly one person or pending email; API keys and session ids stored only as SHA-256 hex; the audit log is append-only (no UPDATE, DELETE or TRUNCATE) | ✔ checks, FKs, triggers (021), SQLSTATE `AC001` | `accessService` | test_021, access tests |
 | Amounts fit `NUMERIC(16,6)` | ✔ type | zod: ≤10 integer, ≤6 fraction digits | lifecycle tests |
 
 ## Error mapping (HTTP)
@@ -29,6 +30,6 @@ Where each rule is enforced. "DB" means a constraint or trigger that holds for e
 | Missing or invalid API key | 401 |
 | Read-only key writing, or tenant header ≠ key tenant | 403 |
 | Unknown resource, or a resource of another tenant | 404 |
-| Locked version (`CV001`), duplicate, still referenced, invalid transition, overlap, cycle | 409 |
+| Locked version (`CV001`), access-control rule (`AC001`), duplicate, still referenced, invalid transition, overlap, cycle | 409 |
 | Business validation (no rate, non-pricing market, policy schema violation) | 422 |
 | Anything unexpected | 500, with a generic message; details go to the server log with the request id |

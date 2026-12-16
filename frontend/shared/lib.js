@@ -114,6 +114,8 @@
         } else {
             headers['x-tenant-id'] = session.tenantId();
         }
+        // Signed-in sessions use a cookie; this header proves the request comes from the app (CSRF guard).
+        if (mode.signIn) headers['x-requested-with'] = 'catalogue';
         if (body !== undefined) headers['Content-Type'] = 'application/json';
         let res;
         try {
@@ -135,6 +137,8 @@
             data = text;
         }
         if (!res.ok) {
+            // The session ended (expired, signed out elsewhere, or disabled): back to the sign-in page.
+            if (res.status === 401 && mode.signIn && !url.startsWith('/auth/')) showSignIn('expired');
             // internal API: {error:{message,details}}; TMF620: {reason,message}
             const message = (data && data.error && data.error.message) || (data && data.reason) || `HTTP ${res.status}`;
             const details = (data && data.error && data.error.details) || (data && data.message) || undefined;
@@ -190,6 +194,10 @@
         source: { SUBSCRIBER: 'Subscriber price', ACCOUNT: 'Account price', MARKET: 'Market price', CATALOGUE_RATE: 'List price' },
         marketType: { GROUP: 'Group', COUNTRY: 'Country', REGION: 'Region', CITY: 'City', ZONE: 'Zone' },
         taxLevel: { SPECIFIC_MARKET: 'this market', PARENT_MARKET: 'parent market', GENERIC: 'all markets' },
+        role: {
+            viewer: 'Viewer', product_manager: 'Product manager', pricing_manager: 'Pricing manager', approver: 'Approver',
+            release_manager: 'Release manager', finance: 'Finance', operator_admin: 'Operator admin',
+        },
         // TMF620 vocabulary, for the viewer
         tmfRelationship: { requires: 'Requires', excludes: 'Cannot be combined with', upgradeTo: 'Upgrades to' },
     };
@@ -374,6 +382,7 @@
      */
     async function mountConnection(host, { onChange, validate }) {
         const mode = await loadAuthMode();
+        if (mode.signIn) return mountSession(host, onChange);
         const render = () => {
             clear(host);
             const label = mode.apiKeysRequired
@@ -459,6 +468,147 @@
         }
 
         render();
+        return true;
+    }
+
+    // ---- signed-in sessions (Microsoft Entra ID or demo users) --------------------------------------------
+
+    const SIGNIN_MESSAGES = {
+        no_access: 'Your account has no access to the catalogue yet. Ask an operator admin to give you a role.',
+        disabled: 'Your access has been disabled. Contact an operator admin.',
+        no_email: 'Your account has no email address, so it cannot be matched to a role. Contact your IT team.',
+        cancelled: 'Sign-in was cancelled.',
+        expired: 'Your session has ended. Please sign in again.',
+        invalid_token: 'Sign-in could not be verified. Please try again.',
+        provider_error: 'The sign-in service reported a problem. Please try again, or contact your IT team.',
+    };
+
+    let signInShown = false;
+
+    /** Full-page sign-in. `reason` explains why the person is here (from a failed sign-in or an ended session). */
+    async function showSignIn(reason) {
+        if (signInShown) return;
+        signInShown = true;
+        const mode = await loadAuthMode();
+        const params = new URLSearchParams(location.search);
+        const why = reason || params.get('signin');
+        if (params.has('signin')) history.replaceState(null, '', location.pathname + location.hash);
+
+        const choices = h('div.stack.tight');
+        const page = h('div.signin-page', { role: 'main' },
+            h('section.card.signin-card',
+                h('div.card-body.stack',
+                    h('div.brand', h('div.brand-mark', { 'aria-hidden': 'true' }, 'PC'), h('div.brand-text', h('h1', 'Product Catalogue'), h('div.small.muted', 'Sign in to continue'))),
+                    why && SIGNIN_MESSAGES[why] ? h(`div.callout${why === 'cancelled' || why === 'expired' ? '' : '.danger'}`, { role: 'alert' }, h('div', SIGNIN_MESSAGES[why])) : null,
+                    choices)));
+        document.body.appendChild(page);
+        document.body.classList.add('signed-out');
+
+        if (mode.mode === 'oidc') {
+            const returnTo = location.pathname + location.hash;
+            choices.append(
+                h('a.btn.primary.signin-button', { href: `/auth/login?returnTo=${encodeURIComponent(returnTo)}` }, `Sign in with ${mode.providerName || 'Microsoft'}`),
+                h('p.small.muted', 'Use your work account. Access is managed by your operator admin.'));
+        } else {
+            choices.append(h('p.small.muted', 'Development mode: choose a demo person. Each has different roles, so the console shows what they may do. A real deployment signs in with Microsoft Entra ID.'));
+            try {
+                const res = await fetch('/auth/dev-users', { headers: { Accept: 'application/json' } });
+                const users = res.ok ? await res.json() : [];
+                if (!users.length) choices.append(h('div.callout.warn', h('div', 'No demo people found. Load them with: npm run db:seed -- --file 018_demo_users.sql')));
+                const list = h('div.user-list');
+                for (const u of users) {
+                    const btn = h('button.user-choice', { type: 'button' },
+                        h('span.avatar', { 'aria-hidden': 'true' }, (u.name || u.email).split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()),
+                        h('span.text', h('span.cell-title', u.name || u.email), h('span.cell-sub', `${u.email} · ${u.summary}`)));
+                    btn.addEventListener('click', async () => {
+                        btn.disabled = true;
+                        const r = await fetch('/auth/dev-login', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'x-requested-with': 'catalogue' },
+                            body: JSON.stringify({ email: u.email }),
+                        });
+                        if (r.ok) location.reload();
+                        else {
+                            btn.disabled = false;
+                            toast('Sign-in failed for this person', 'error');
+                        }
+                    });
+                    list.appendChild(btn);
+                }
+                choices.append(list);
+            } catch {
+                choices.append(h('div.callout.danger', h('div', 'The server is not reachable.')));
+            }
+        }
+        const first = page.querySelector('a, button');
+        if (first) first.focus();
+    }
+
+    /** Connection control for signed-in people: who they are, which operator they work in, sign out. */
+    async function mountSession(host, onChange) {
+        let me;
+        try {
+            me = (await request('GET', '/auth/me')).data;
+        } catch (err) {
+            showSignIn(err.status === 401 ? null : 'provider_error');
+            return false;
+        }
+        if (!me.operators.length) {
+            showSignIn('no_access');
+            return false;
+        }
+        if (!me.operators.some((o) => o.tenantId === session.tenantId())) session.setTenantId(me.operators[0].tenantId);
+        const current = () => me.operators.find((o) => o.tenantId === session.tenantId()) || me.operators[0];
+        const displayName = me.user.name || me.user.email;
+
+        const render = () => {
+            clear(host);
+            const btn = h('button.btn.connection', { type: 'button', title: 'Your account and operator', 'aria-label': `Signed in as ${displayName}, operator ${current().label}` },
+                h('span.avatar.small', { 'aria-hidden': 'true' }, displayName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()),
+                h('span.label', current().label), h('span.caret', { 'aria-hidden': 'true' }, '▾'));
+            btn.addEventListener('click', open);
+            host.appendChild(btn);
+        };
+
+        async function open() {
+            const sel = select('operator', me.operators.map((o) => ({ value: o.tenantId, label: o.label })), { value: current().tenantId });
+            const rolesHost = h('div.chips');
+            const showRoles = () => {
+                const op = me.operators.find((o) => o.tenantId === sel.value);
+                clear(rolesHost).append(...op.roles.map((r) => h('span.tag', label('role', r))));
+            };
+            sel.addEventListener('change', showRoles);
+            showRoles();
+            const body = h('div.stack',
+                h('div', h('div.cell-title', displayName), h('div.cell-sub', me.user.email)),
+                me.operators.length > 1 ? field('Operator', sel) : h('div', h('label', 'Operator'), h('div', current().label)),
+                h('div', h('label', 'Your roles here'), rolesHost));
+            const result = await openDialog({
+                title: 'Your account',
+                body,
+                actions: [
+                    { label: 'Sign out', danger: true, value: 'signout' },
+                    { label: 'Close', value: null },
+                    ...(me.operators.length > 1 ? [{ label: 'Switch', primary: true, submit: true, value: () => sel.value }] : []),
+                ],
+            });
+            if (result === 'signout') {
+                try {
+                    await request('POST', '/auth/logout');
+                } finally {
+                    location.reload();
+                }
+                return;
+            }
+            if (result && result !== current().tenantId) {
+                session.setTenantId(result);
+                render();
+                onChange();
+            }
+        }
+
+        render();
+        return true;
     }
 
     // ---- icons (inline SVG, stroke style, no external assets) -------------------------------------------

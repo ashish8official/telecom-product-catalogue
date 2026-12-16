@@ -518,4 +518,14 @@ INSERT INTO offering_rate (tenant_id, offering_id, charge_spec_id, market_id, cu
 UPDATE catalogue_version SET status = 'APPROVED' WHERE id = '27000000-0000-4000-a000-000000000005';
 UPDATE catalogue_version SET status = 'RELEASED' WHERE id = '27000000-0000-4000-a000-000000000005';
 
+
+-- ##############################################################################################
+-- ACCESS CONTROL (migration 021): every demo operator gets the seven standard roles.
+-- Role grants to people are kept across re-seeds: the clean-up above does not touch them.
+-- ##############################################################################################
+SELECT ensure_standard_roles(t)
+  FROM unnest(ARRAY['17000000-0000-4000-a000-000000000000',
+                    '37000000-0000-4000-a000-000000000000',
+                    '27000000-0000-4000-a000-000000000000']::uuid[]) AS t;
+
 COMMIT;

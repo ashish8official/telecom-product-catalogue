@@ -17,6 +17,14 @@
         del: (p) => request('DELETE', API + p).then((r) => r.data),
     };
 
+    /**
+     * What the caller may do in the current operator (from /api/internal/me, refreshed on every page).
+     * Controls for anything else are not shown. The server enforces the same rules; hiding is only so
+     * people are not offered actions that would be refused.
+     */
+    let permissions = new Set();
+    const can = (permission) => permissions.has(permission);
+
     // ---- building blocks ---------------------------------------------------------------------------
 
     /**
@@ -26,6 +34,8 @@
      * it is needed, so lists stay readable. `footOpen` shows it immediately (e.g. the list is empty).
      */
     function card(title, body, opts = {}) {
+        // opts.perm: the permission the footer form needs; without it the form is left out.
+        if (opts.perm && !can(opts.perm)) opts = { ...opts, foot: null };
         let foot = null;
         let toggle = null;
         if (opts.foot) {
@@ -199,8 +209,12 @@
         }
     }
 
-    /** Edit + Delete buttons for a row. Delete is refused by the server while the row is in use. */
-    function rowActions(onEdit, del) {
+    /**
+     * Edit + Delete buttons for a row, shown only with `permission`. Delete is refused by the server
+     * while the row is in use.
+     */
+    function rowActions(onEdit, del, permission) {
+        if (!can(permission)) return null;
         return h('div.row-actions',
             onEdit ? h('button.btn.small.ghost', { type: 'button', onclick: onEdit }, 'Edit') : null,
             del ? h('button.btn.small.ghost.danger', {
@@ -265,7 +279,7 @@
                     { label: 'Effective from', render: (v) => date(v.valid_from) },
                     { label: 'Effective to', render: (v) => (v.valid_to ? date(v.valid_to) : h('span.muted', 'Open-ended')) },
                 ], vs, { onRow: (v) => (location.hash = `#/versions/${v.id}`), empty: 'No versions yet.' })),
-                { meta: c.description || `${c.version_count} version${c.version_count === 1 ? '' : 's'}`, foot: newVersion });
+                { meta: c.description || `${c.version_count} version${c.version_count === 1 ? '' : 's'}`, foot: newVersion, perm: 'catalogue.manage' });
         });
 
         const newCatalogue = form(
@@ -277,8 +291,8 @@
         return [
             pageHead('Catalogues', { sub: 'Each change is prepared in a draft version, approved, then released. Released versions cannot be edited.' }),
             h('div.stack',
-                blocks.length ? blocks : h('div.card', h('div.empty', 'No catalogues yet. Create the first one below.')),
-                card('New catalogue', h('div.card-body', newCatalogue))),
+                blocks.length ? blocks : h('div.card', h('div.empty', can('catalogue.manage') ? 'No catalogues yet. Create the first one below.' : 'No catalogues yet.')),
+                can('catalogue.manage') ? card('New catalogue', h('div.card-body', newCatalogue)) : null),
         ];
     }
 
@@ -291,13 +305,14 @@
             RELEASED: ['Release', 'Releasing publishes this version to every connected system. It replaces the version currently published.', 'Version released'],
             RETIRED: ['Retire', 'Retiring withdraws this version permanently. This cannot be undone.', 'Version retired'],
         };
-        const actions = transitions.map((s) => {
+        const needs = { APPROVED: 'version.approve', RELEASED: 'version.release', RETIRED: 'version.retire' };
+        const actions = transitions.filter((s) => can(needs[s])).map((s) => {
             const [verb, message, done] = verbs[s];
             return h(`button.btn${s === 'RETIRED' ? '.danger' : '.primary'}`, {
                 onclick: () => confirmAct(message, () => api.post(`/versions/${id}/transition`, { status: s }), done, { title: `${verb} ${version.version}?`, confirmLabel: verb, danger: s === 'RETIRED' }),
             }, verb);
         });
-        if (draft) {
+        if (draft && can('catalogue.manage')) {
             actions.unshift(h('button.btn.ghost.danger', {
                 onclick: () => confirmAct(`This deletes the draft and all ${offerings.length} of its offerings. This cannot be undone.`, async () => {
                     await api.del(`/versions/${id}`);
@@ -315,7 +330,7 @@
             { label: 'Availability', render: (o) => (o.markets.length ? o.markets.map((m) => `${m.restriction === 'EXCLUDE' ? 'Not in' : 'Also in'} ${m.market_name}`).join(', ') : h('span.muted', 'All markets')) },
         ], offerings, { onRow: (o) => (location.hash = `#/offerings/${o.id}`), empty: 'This version has no offerings yet.' });
 
-        const addOffering = draft
+        const addOffering = draft && can('offering.edit')
             ? form(
                   [
                       field('Name', input('offering_name', { required: true })),
@@ -444,7 +459,11 @@
         const chargeName = (chargeSpecId) => (o.charges.find((c) => c.charge_spec_id === chargeSpecId) || {}).charge_name || '—';
         const marketOpts = markets.map((m) => ({ value: m.id, label: m.is_pricing_market ? marketName(m) : `${marketName(m)}, and all markets within it` }));
         const pricingMarkets = markets.filter((m) => m.is_pricing_market).map((m) => ({ value: m.id, label: marketName(m) }));
-        const removeBtn = (what, fn) => (draft
+        // What this person may change here: offerings and prices only in drafts; categories on any version.
+        const canEdit = draft && can('offering.edit');
+        const canPrice = draft && can('price.edit');
+        const canSpecial = can('specialPrice.manage');
+        const removeBtn = (what, fn, allowed = canEdit) => (allowed
             ? h('button.btn.small.ghost.danger', { onclick: () => confirmAct(`Remove ${what} from this offering?`, fn, 'Removed', { title: 'Remove?', confirmLabel: 'Remove', danger: true }) }, 'Remove')
             : null);
 
@@ -457,7 +476,7 @@
                 h('dt', 'Version'), h('dd', h('a', { href: `#/versions/${o.catalogue_version_id}` }, `${o.catalogue_name} · ${o.version}`)),
                 h('dt', 'Reference'), h('dd.mono.muted', o.offering_code),
                 h('dt', 'API ID'), h('dd.row', h('span.mono.muted', `${o.id.slice(0, 8)}…`), copyButton(o.id, 'Copy ID'))));
-        const editForm = draft
+        const editForm = canEdit
             ? form(
                   [
                       field('Name', input('offering_name', { value: o.offering_name })),
@@ -477,7 +496,7 @@
             { actions: true, render: (p) => removeBtn('this eligibility rule', () => api.del(`/offerings/${id}/policies/${p.policy_rule_id}`)) },
         ], o.policies, { empty: 'Anyone can buy this offering.' });
         const attachedRules = new Set(o.policies.map((p) => p.policy_rule_id));
-        const addPol = draft
+        const addPol = canEdit
             ? form(
                   [field('Rule', select('policy_rule_id', rules.filter((r) => !attachedRules.has(r.id)).map((r) => ({ value: r.id, label: `${describeRule(r.rule_json)} (${prettyName(schemaName(r.schema_id) || 'rule')})` })), { required: true }))],
                   'Add rule',
@@ -494,7 +513,7 @@
             { label: 'Calculation', render: (c) => titled(label('calc', c.calculation_type), label('stacking', c.stacking_rule)) },
             { actions: true, render: (c) => removeBtn(`the charge “${c.charge_name}”`, () => api.del(`/offerings/${id}/charges/${c.charge_spec_id}`)) },
         ], o.charges, { empty: 'No charges yet.' });
-        const addCharge = draft
+        const addCharge = canEdit
             ? h('div.stack.tight',
                   form(
                       [field('Charge', select('charge_spec_id', charges.filter((c) => !attached.has(c.id)).map((c) => ({ value: c.id, label: `${c.charge_name} · ${chargeKind(c)}` })), { required: true }))],
@@ -511,10 +530,12 @@
             { label: 'Charge', render: (r) => chargeName(r.charge_spec_id) },
             { label: 'Market', render: (r) => r.market_name },
             { label: 'Price', render: (r) => amountText(r.amount, r.currency_code, calcOf(r.charge_spec_id)), num: true },
-            { label: 'Special prices', render: (r) => h('button.btn.small', { onclick: () => showOverrides(r, overridesHost, chargeName(r.charge_spec_id), calcOf(r.charge_spec_id)) }, r.override_count ? `${r.override_count} · Manage` : 'Add') },
-            { actions: true, render: (r) => removeBtn(`the ${r.market_name} price`, () => api.del(`/offerings/${id}/rates/${r.id}`)) },
+            { label: 'Special prices', render: (r) => (canSpecial || r.override_count
+                ? h('button.btn.small', { onclick: () => showOverrides(r, overridesHost, chargeName(r.charge_spec_id), calcOf(r.charge_spec_id)) }, r.override_count ? `${r.override_count} · ${canSpecial ? 'Manage' : 'View'}` : 'Add')
+                : h('span.muted', 'None')) },
+            { actions: true, render: (r) => removeBtn(`the ${r.market_name} price`, () => api.del(`/offerings/${id}/rates/${r.id}`), canPrice) },
         ], o.rates, { empty: 'No prices yet. A market without its own price uses the price of the market it belongs to.' });
-        const addRate = draft && o.charges.length
+        const addRate = canPrice && o.charges.length
             ? form(
                   [
                       field('Charge', select('charge_spec_id', o.charges.map((c) => ({ value: c.charge_spec_id, label: c.charge_name })), { required: true })),
@@ -534,7 +555,7 @@
             { label: 'Rule', render: (m) => h(`span.badge${m.restriction === 'EXCLUDE' ? '.danger' : '.ok'}`, label('restriction', m.restriction)) },
             { actions: true, render: (m) => removeBtn(`the ${m.market_name} rule`, () => api.del(`/offerings/${id}/markets/${m.market_id}`)) },
         ], o.markets, { empty: 'Sold in every market.' });
-        const addMkt = draft
+        const addMkt = canEdit
             ? form(
                   [
                       field('Market', select('market_id', marketOpts, { required: true })),
@@ -555,7 +576,7 @@
             { label: 'Offering', render: (r) => h('a', { href: `#/offerings/${r.target_offering_id}` }, r.target_name) },
             { actions: true, render: (r) => removeBtn('this rule', () => api.del(`/offerings/${id}/relationships/${r.id}`)) },
         ], o.relationships, { empty: 'No combination rules.' });
-        const addRel = draft
+        const addRel = canEdit
             ? form(
                   [
                       field('Rule', select('relationship_type', options('relationship'))),
@@ -574,7 +595,7 @@
             { label: 'Quantity', render: (s) => (s.min_qty === s.max_qty ? String(s.min_qty) : `${s.min_qty} to ${s.max_qty}`), num: true },
             { actions: true, render: (s) => removeBtn(`the service “${s.spec_name}”`, () => api.del(`/offerings/${id}/services/${s.service_spec_id}`)) },
         ], o.services, { empty: 'No network services.' });
-        const addSvc = draft
+        const addSvc = canEdit
             ? form(
                   [
                       field('Service', select('service_spec_id', services.map((s) => ({ value: s.id, label: s.spec_name })), { required: true })),
@@ -589,12 +610,13 @@
             : null;
 
         // Categories (presentation only, editable on any version)
+        const canCategorise = can('offering.edit');
         const catList = o.categories.length
             ? h('div.chips', o.categories.map((c) => h('span.badge.plain', c.name,
-                  h('button.btn.link.small', { type: 'button', 'aria-label': `Remove ${c.name}`, onclick: () => act(() => api.del(`/offerings/${id}/categories/${c.category_id}`), 'Category removed') }, '✕'))))
+                  canCategorise && h('button.btn.link.small', { type: 'button', 'aria-label': `Remove ${c.name}`, onclick: () => act(() => api.del(`/offerings/${id}/categories/${c.category_id}`), 'Category removed') }, '✕'))))
             : h('span.muted', 'Not in any category');
         const shownCats = new Set(o.categories.map((c) => c.category_id));
-        const addCat = form(
+        const addCat = canCategorise && form(
             [field('Category', select('category_id', categories.filter((c) => !shownCats.has(c.id)).map((c) => ({ value: c.id, label: c.name })), { required: true }))],
             'Add',
             (v) => api.post(`/offerings/${id}/categories`, v),
@@ -605,7 +627,7 @@
             pageHead(o.offering_name, {
                 crumbs: crumbs(h('a', { href: '#/catalogues' }, 'Catalogues'), h('a', { href: `#/versions/${o.catalogue_version_id}` }, `${o.catalogue_name} · ${o.version}`)),
                 actions: [
-                    draft ? h('button.btn.ghost.danger', { onclick: () => confirmAct('This removes the offering and all of its prices and rules from the draft.', async () => { await api.del(`/offerings/${id}`); location.hash = `#/versions/${o.catalogue_version_id}`; }, 'Offering deleted', { title: `Delete ${o.offering_name}?`, confirmLabel: 'Delete', danger: true }) }, 'Delete') : null,
+                    canEdit ? h('button.btn.ghost.danger', { onclick: () => confirmAct('This removes the offering and all of its prices and rules from the draft.', async () => { await api.del(`/offerings/${id}`); location.hash = `#/versions/${o.catalogue_version_id}`; }, 'Offering deleted', { title: `Delete ${o.offering_name}?`, confirmLabel: 'Delete', danger: true }) }, 'Delete') : null,
                     h('a.btn', { href: `#/simulator?offering=${id}` }, 'Simulate price'),
                 ],
                 sub: [statusBadge(o.version_status), h('span', `${label('offeringType', o.offering_type)} · ${label('serviceType', o.service_type)}`)],
@@ -620,8 +642,8 @@
                 h('div.grid-2',
                     card('Overview', overview, { id: 'overview', foot: editForm, addLabel: 'Edit details' }),
                     card('Who can buy it', h('div.card-body.flush', polTable), { id: 'eligibility', foot: addPol, addLabel: 'Add rule' })),
-                card('Charges', h('div.card-body.flush', chargeTable), { id: 'charges', meta: 'Applied in this order', foot: addCharge, addLabel: 'Add charge', footOpen: draft && !o.charges.length }),
-                card('Prices', h('div', h('div.card-body.flush', rateTable), overridesHost), { id: 'prices', meta: 'Per market', foot: addRate, footOpen: draft && o.charges.length > 0 && !o.rates.length }),
+                card('Charges', h('div.card-body.flush', chargeTable), { id: 'charges', meta: 'Applied in this order', foot: addCharge, addLabel: 'Add charge', footOpen: canEdit && !o.charges.length }),
+                card('Prices', h('div', h('div.card-body.flush', rateTable), overridesHost), { id: 'prices', meta: 'Per market', foot: addRate, footOpen: canPrice && o.charges.length > 0 && !o.rates.length }),
                 h('div.grid-2',
                     card('Where it is sold', h('div.card-body.flush', mktTable), { id: 'availability', foot: addMkt, addLabel: 'Add market rule' }),
                     card('Combination rules', h('div.card-body.flush', relTable), { id: 'rules', foot: addRel, addLabel: 'Add rule' })),
@@ -647,7 +669,7 @@
             { label: 'From', render: (o) => date(o.effective_from) },
             { label: 'Until', render: (o) => (o.effective_to ? date(o.effective_to) : h('span.muted', 'No end date')) },
             { label: 'Status', render: state },
-            { actions: true, render: (o) => (o.effective_to && new Date(o.effective_to).getTime() <= now ? null : h('button.btn.small', {
+            { actions: true, render: (o) => (!can('specialPrice.manage') || (o.effective_to && new Date(o.effective_to).getTime() <= now) ? null : h('button.btn.small', {
                 onclick: () => confirmAct('The special price stops applying now. Its history is kept.', async () => { await api.post(`/overrides/${o.id}/end`, {}); }, 'Special price ended', { title: 'End this special price?', confirmLabel: 'End now' }),
             }, 'End')) },
         ], list, { empty: 'No special prices yet.' });
@@ -687,7 +709,7 @@
                 h('button.btn.small.ghost', { type: 'button', onclick: () => clear(host) }, 'Close')),
             h('p.section-note', `The list price of ${amountText(rate.amount, rate.currency_code, calc)} stays unchanged. A subscriber price wins over an account price, which wins over a market price.`),
             h('div.card', tbl),
-            h('div', h('div.form-title', 'New special price'), addForm)));
+            can('specialPrice.manage') ? h('div', h('div.form-title', 'New special price'), addForm) : null));
         host.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
@@ -829,8 +851,9 @@
                     { label: 'Product', render: (s) => titled(s.spec_name, s.spec_code) },
                     { label: 'Status', render: (s) => statusBadge(s.status) },
                     { label: 'Available from', render: (s) => date(s.effective_from) },
-                    { actions: true, render: (s) => rowActions(() => editProduct(s), { path: `/product-specifications/${s.id}`, name: s.spec_name, message: undefined }) },
+                    { actions: true, render: (s) => rowActions(() => editProduct(s), { path: `/product-specifications/${s.id}`, name: s.spec_name, message: undefined }, 'productSpec.manage') },
                 ], products)), {
+                    perm: 'productSpec.manage',
                     foot: form([
                         field('Name', input('spec_name', { required: true })),
                         field('Reference code', input('spec_code', { required: true, placeholder: 'e.g. M2M_CONNECTIVITY' })),
@@ -843,9 +866,10 @@
                     { label: 'Calculation', render: (c) => titled(label('calc', c.calculation_type), label('stacking', c.stacking_rule)) },
                     { label: 'Tax', render: (c) => financials.taxes.filter((t) => t.charge_specification_id === c.id).map((t) => t.tax_name).join(', ') || h('span.muted', 'None') },
                     { label: 'GL account', render: (c) => financials.journals.filter((j) => j.charge_specification_id === c.id).map((j) => j.gl_code).join(', ') || h('span.muted', 'None') },
-                    { actions: true, render: (c) => rowActions(() => editCharge(c), { path: `/charge-specifications/${c.id}`, name: c.charge_name, message: undefined }) },
+                    { actions: true, render: (c) => rowActions(() => editCharge(c), { path: `/charge-specifications/${c.id}`, name: c.charge_name, message: undefined }, 'productSpec.manage') },
                 ], charges)), {
                     meta: 'Reusable across offerings',
+                    perm: 'productSpec.manage',
                     foot: form([
                         field('Name', input('charge_name', { required: true })),
                         field('Reference code', input('charge_code', { required: true, placeholder: 'e.g. RC_MONTHLY' })),
@@ -855,9 +879,10 @@
                 card('Network services', h('div.card-body.flush', table([
                     { label: 'Service', render: (s) => titled(s.spec_name, s.spec_code) },
                     { label: 'Settings', render: (s) => describeObject(s.characteristics) || h('span.muted', 'None') },
-                    { actions: true, render: (s) => rowActions(() => editService(s), { path: `/service-specifications/${s.id}`, name: s.spec_name, message: undefined }) },
+                    { actions: true, render: (s) => rowActions(() => editService(s), { path: `/service-specifications/${s.id}`, name: s.spec_name, message: undefined }, 'productSpec.manage') },
                 ], services)), {
                     meta: 'Used for provisioning',
+                    perm: 'productSpec.manage',
                     foot: form([
                         field('Name', input('spec_name', { required: true })),
                         field('Reference code', input('spec_code', { required: true })),
@@ -913,14 +938,14 @@
                         m.is_pricing_market ? null : h('span.tag', 'Grouping only'),
                         h('span.small.muted', [m.default_currency_code, m.timezone].filter(Boolean).join(' · ')),
                         h('span.spacer'),
-                        rowActions(() => editMarket(m), { path: `/markets/${m.id}`, name: m.market_name, message: undefined })),
+                        rowActions(() => editMarket(m), { path: `/markets/${m.id}`, name: m.market_name, message: undefined }, 'market.manage')),
                     byParent.has(m.id) ? tree(m.id) : null)));
         return [
             pageHead('Markets', { sub: 'Markets can be nested to any depth. A market without its own price, special price or tax uses the one from the market it belongs to.' }),
             h('div.grid-2',
                 card('Market structure', h('div.card-body', markets.length ? marketTree(tree('root')) : h('div.empty', 'No markets yet.')), { meta: `${markets.length} markets` }),
                 h('div.stack',
-                    card('New market', h('div.card-body', form([
+                    can('market.manage') && card('New market', h('div.card-body', form([
                         field('Name', input('market_name', { required: true })),
                         field('Code', input('market_code', { required: true, placeholder: 'e.g. NGA' })),
                         field('Part of', select('parent_market_id', opts, { placeholder: 'Top level' })),
@@ -936,6 +961,7 @@
                     })()), {
                         meta: 'ISO 4217 codes are shared by all operators',
                         addLabel: 'Add currency',
+                        perm: 'market.manage',
                     foot: form([
                             field('Code', input('code', { required: true, maxlength: 3, placeholder: 'e.g. EUR' })),
                             field('Name', input('currency_name', { required: true })),
@@ -958,6 +984,7 @@
                     { label: 'Checks', render: (s) => h('div', describeSchema(s.schema_json).map((t) => h('div.small', t))) },
                 ], schemas, { empty: 'No templates yet.' })), {
                     meta: 'Templates in use are locked; add a new version instead',
+                    perm: 'policy.manage',
                     foot: form([
                         field('Name', input('schema_name', { required: true })),
                         field('Version', input('version', { required: true, placeholder: '1.0' })),
@@ -966,8 +993,9 @@
                 }),
                 card('Rules', h('div.card-body.flush', table([
                     { label: 'Condition', render: (r) => titled(describeRule(r.rule_json), schemaOf(r.schema_id) ? `${prettyName(schemaOf(r.schema_id).schema_name)} · v${schemaOf(r.schema_id).version}` : null) },
-                    { actions: true, render: (r) => rowActions(() => editRule(r), { path: `/policy-rules/${r.id}`, name: 'rule', message: undefined }) },
+                    { actions: true, render: (r) => rowActions(() => editRule(r), { path: `/policy-rules/${r.id}`, name: 'rule', message: undefined }, 'policy.manage') },
                 ], rules, { empty: 'No rules yet.' })), {
+                    perm: 'policy.manage',
                     foot: form([
                         field('Template', select('schema_id', schemas.map((s) => ({ value: s.id, label: `${prettyName(s.schema_name)} · v${s.version}` })), { required: true })),
                         field('Condition (JSON)', h('textarea', { name: 'rule_json', dataset: { type: 'json' }, required: true, rows: 3, placeholder: '{"account_category": "CORPORATE"}' }), { wide: true }),
@@ -988,7 +1016,7 @@
         const marketOpts = markets.map((m) => ({ value: m.id, label: marketName(m) }));
         const chargeOpts = charges.map((c) => ({ value: c.id, label: c.charge_name }));
         const cname = (id) => (charges.find((c) => c.id === id) || {}).charge_name || '—';
-        const unlink = (what, path) => h('button.btn.small.ghost.danger', { onclick: () => confirmAct(`The charge will no longer use this ${what}.`, () => api.del(path), 'Link removed', { title: `Remove ${what} link?`, confirmLabel: 'Remove', danger: true }) }, 'Remove');
+        const unlink = (what, path) => can('finance.manage') && h('button.btn.small.ghost.danger', { onclick: () => confirmAct(`The charge will no longer use this ${what}.`, () => api.del(path), 'Link removed', { title: `Remove ${what} link?`, confirmLabel: 'Remove', danger: true }) }, 'Remove');
         const editTax = (t) => editDialog(`Edit ${t.tax_name}`, [
             field('Name', input('tax_name', { value: t.tax_name, required: true })),
             field('Rate (%)', input('tax_rate', { value: String(Number(t.tax_rate)), required: true, inputmode: 'decimal' })),
@@ -1005,8 +1033,9 @@
                     { label: 'Tax', key: 'tax_name' },
                     { label: 'Market', render: (t) => mname(t.market_master_id) },
                     { label: 'Rate', render: (t) => `${Number(t.tax_rate)}%`, num: true },
-                    { actions: true, render: (t) => rowActions(() => editTax(t), { path: `/tax-configurations/${t.id}`, name: t.tax_name, message: 'The tax is removed from every charge that uses it. This cannot be undone.' }) },
+                    { actions: true, render: (t) => rowActions(() => editTax(t), { path: `/tax-configurations/${t.id}`, name: t.tax_name, message: 'The tax is removed from every charge that uses it. This cannot be undone.' }, 'finance.manage') },
                 ], taxes)), {
+                    perm: 'finance.manage',
                     foot: form([
                         field('Name', input('tax_name', { required: true })),
                         field('Rate (%)', input('tax_rate', { required: true, inputmode: 'decimal' })),
@@ -1016,8 +1045,9 @@
                 card('GL accounts', h('div.card-body.flush', table([
                     { label: 'Account', render: (j) => h('span.mono', j.gl_code) },
                     { label: 'Description', key: 'gl_description' },
-                    { actions: true, render: (j) => rowActions(() => editAccount(j), { path: `/journal-configurations/${j.id}`, name: j.gl_code, message: 'The account is unlinked from every charge that uses it. This cannot be undone.' }) },
+                    { actions: true, render: (j) => rowActions(() => editAccount(j), { path: `/journal-configurations/${j.id}`, name: j.gl_code, message: 'The account is unlinked from every charge that uses it. This cannot be undone.' }, 'finance.manage') },
                 ], journals)), {
+                    perm: 'finance.manage',
                     foot: form([
                         field('Account code', input('gl_code', { required: true })),
                         field('Description', input('gl_description')),
@@ -1029,6 +1059,7 @@
                     { actions: true, render: (m) => unlink('tax', `/charge-specifications/${m.charge_specification_id}/taxes/${m.tax_configuration_id}`) },
                 ], fin.taxes)), {
                     addLabel: 'Link a tax',
+                    perm: 'finance.manage',
                     foot: form([
                         field('Charge', select('_charge', chargeOpts, { required: true })),
                         field('Tax', select('tax_configuration_id', taxes.map((t) => ({ value: t.id, label: t.tax_name })), { required: true })),
@@ -1040,6 +1071,7 @@
                     { actions: true, render: (m) => unlink('account', `/charge-specifications/${m.charge_specification_id}/journals/${m.journal_configuration_id}`) },
                 ], fin.journals)), {
                     addLabel: 'Link an account',
+                    perm: 'finance.manage',
                     foot: form([
                         field('Charge', select('_charge', chargeOpts, { required: true })),
                         field('GL account', select('journal_configuration_id', journals.map((j) => ({ value: j.id, label: `${j.gl_code}${j.gl_description ? ' · ' + j.gl_description : ''}` })), { required: true })),
@@ -1060,8 +1092,9 @@
             card('Categories', h('div.card-body.flush', table([
                 { label: 'Category', key: 'name' },
                 { label: 'Part of', render: (c) => name(c.parent_category_id) || h('span.muted', 'Top level') },
-                { actions: true, render: (c) => rowActions(() => editCategory(c), { path: `/categories/${c.id}`, name: c.name, message: 'Offerings in this category are kept; they are only removed from it. A category that still contains other categories cannot be deleted.' }) },
+                { actions: true, render: (c) => rowActions(() => editCategory(c), { path: `/categories/${c.id}`, name: c.name, message: 'Offerings in this category are kept; they are only removed from it. A category that still contains other categories cannot be deleted.' }, 'category.manage') },
             ], cats)), {
+                perm: 'category.manage',
                 foot: form([
                     field('Name', input('name', { required: true })),
                     field('Part of', select('parent_category_id', cats.map((c) => ({ value: c.id, label: c.name })), { placeholder: 'Top level' })),
@@ -1314,6 +1347,8 @@
         const scrollY = window.scrollY;
         paletteIndex = null; // data may have changed
         try {
+            // Permissions can change (operator switch, role granted or revoked), so they are re-read per page.
+            permissions = new Set((await api.get('/me')).permissions || []);
             const content = await route[1](hash.match(route[0]));
             if (seq !== renderSeq) return;
             clear(view).append(...[].concat(content));
@@ -1337,6 +1372,6 @@
         render();
     });
     mountTopbarTools();
-    renderSessionBar();
-    render();
+    // Wait for the connection (or sign-in) before loading data, so no request uses a stale operator.
+    renderSessionBar().then((ok) => { if (ok !== false) render(); });
 })();

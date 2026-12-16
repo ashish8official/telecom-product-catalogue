@@ -1,15 +1,35 @@
 import crypto from 'crypto';
 import { NextFunction, Request, Response } from 'express';
+import { Permission, PERMISSIONS, READER_PERMISSIONS } from '../auth/permissions';
+import { sessionUser } from '../auth/sessions';
 import { ApiRole, config, isUuid } from '../config';
+import { pool } from '../db/pool';
+import { operatorAccess } from '../services/accessService';
 import { AppError, badRequest, forbidden, toAppError, unauthorized } from './errors';
 import { logger } from './logger';
 
 export interface RequestContext {
     requestId: string;
     tenantId: string;
+    /** "reader" when every permission only reads; kept for display and older clients. */
     role: ApiRole;
-    authMode: 'api-key' | 'dev-header';
+    /** What the caller may do in this operator. Every route checks one of these. */
+    permissions: Permission[];
+    authMode: 'api-key' | 'dev-header' | 'session';
+    /** Signed-in person (session mode only). */
+    userId?: string;
+    userLabel?: string;
+    /** Their roles in this operator (session mode only). */
+    roles?: string[];
 }
+
+const READ_ONLY = new Set<Permission>(READER_PERMISSIONS);
+const levelOf = (permissions: readonly Permission[]): ApiRole => (permissions.some((p) => !READ_ONLY.has(p)) ? 'admin' : 'reader');
+/**
+ * API_KEYS keys predate roles: an admin key keeps full access (every permission) so existing
+ * integrations keep working; a reader key gets the Viewer permissions. Per-role keys come in phase 5.
+ */
+const keyPermissions = (role: ApiRole): Permission[] => (role === 'admin' ? [...PERMISSIONS] : [...READER_PERMISSIONS]);
 
 declare global {
     // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -67,45 +87,65 @@ function timingSafeLookup(presented: string) {
     return undefined;
 }
 
+const isWrite = (req: Request) => req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
+
 /**
- * Resolves the caller's tenant.
+ * Identifies the caller and their operator (tenant):
  *
- * With API_KEYS configured, the tenant comes from the key (x-api-key or "Authorization: Bearer"),
- * never from a header the caller controls; an x-tenant-id header that disagrees is rejected.
- * Without keys (local development only) the x-tenant-id header is trusted and the caller is admin.
+ *   1. An API key (x-api-key or "Authorization: Bearer"), in any mode: the key decides the operator;
+ *      an x-tenant-id header that disagrees is rejected.
+ *   2. AUTH_MODE=dev or oidc: a signed-in person. x-tenant-id names the operator, and it must be one
+ *      where they hold an unexpired role. Writes also need the x-requested-with header (CSRF guard).
+ *   3. AUTH_MODE=open (development only): x-tenant-id is trusted and the caller is admin.
  */
-export function tenantContext(req: Request, _res: Response, next: NextFunction): void {
+export async function tenantContext(req: Request, _res: Response, next: NextFunction): Promise<void> {
     try {
         const bearer = req.header('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
         const apiKey = req.header('x-api-key') || bearer;
         const headerTenant = req.header('x-tenant-id');
+        const mode = config.auth.mode;
 
-        if (config.apiKeys.size > 0) {
-            if (!apiKey) throw unauthorized('An API key is required (x-api-key header or Authorization: Bearer)');
+        if (apiKey && config.apiKeys.size > 0) {
             const entry = timingSafeLookup(apiKey);
             if (!entry) throw unauthorized('The API key is not valid');
             if (headerTenant && headerTenant.toLowerCase() !== entry.tenantId) {
                 throw forbidden('x-tenant-id does not match the tenant of the API key');
             }
-            req.ctx = { requestId: req.requestId, tenantId: entry.tenantId, role: entry.role, authMode: 'api-key' };
+            req.ctx = { requestId: req.requestId, tenantId: entry.tenantId, role: entry.role, authMode: 'api-key', permissions: keyPermissions(entry.role) };
+        } else if (mode === 'keys') {
+            throw unauthorized(apiKey ? 'The API key is not valid' : 'An API key is required (x-api-key header or Authorization: Bearer)');
+        } else if (mode === 'dev' || mode === 'oidc') {
+            const user = await sessionUser(pool, req);
+            if (!user) throw unauthorized('Please sign in');
+            if (!headerTenant) throw badRequest('x-tenant-id header is required');
+            if (!isUuid(headerTenant)) throw badRequest('x-tenant-id must be a UUID');
+            const tenantId = headerTenant.toLowerCase();
+            const access = await operatorAccess(pool, user.userId, tenantId);
+            if (!access) throw forbidden('You have no role in this operator');
+            if (isWrite(req) && req.header('x-requested-with') !== 'catalogue') {
+                throw forbidden('This request must come from the catalogue application');
+            }
+            const permissions = access.permissions.filter((p): p is Permission => (PERMISSIONS as readonly string[]).includes(p));
+            req.ctx = {
+                requestId: req.requestId,
+                tenantId,
+                role: levelOf(permissions),
+                authMode: 'session',
+                userId: user.userId,
+                userLabel: user.email,
+                roles: access.roles,
+                permissions,
+            };
         } else {
             if (!headerTenant) throw badRequest('x-tenant-id header is required');
             if (!isUuid(headerTenant)) throw badRequest('x-tenant-id must be a UUID');
-            req.ctx = { requestId: req.requestId, tenantId: headerTenant.toLowerCase(), role: 'admin', authMode: 'dev-header' };
+            // Development only: no identity, so everything is allowed.
+            req.ctx = { requestId: req.requestId, tenantId: headerTenant.toLowerCase(), role: 'admin', authMode: 'dev-header', permissions: [...PERMISSIONS] };
         }
         next();
     } catch (err) {
         next(err);
     }
-}
-
-/** Write operations need the admin role. */
-export function requireAdminForWrites(req: Request, _res: Response, next: NextFunction): void {
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && req.ctx?.role !== 'admin') {
-        next(forbidden('This API key is read-only'));
-        return;
-    }
-    next();
 }
 
 export function ctx(req: Request): RequestContext {

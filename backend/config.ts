@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import path from 'path';
 import dotenv from 'dotenv';
 import type { PoolConfig } from 'pg';
@@ -82,9 +83,64 @@ function buildDbConfig(): { poolConfig: PoolConfig; database: string } {
 const db = buildDbConfig();
 const apiKeys = parseApiKeys(process.env.API_KEYS);
 
-if (env === 'production' && apiKeys.size === 0) {
-    throw new Error('API_KEYS must be configured when NODE_ENV=production (open tenant-header mode is development only)');
+/**
+ * How people sign in to the console (docs/access-control.md §7). API keys for systems work in every mode.
+ *   open  development only: the x-tenant-id header is trusted, no sign-in (the original behaviour)
+ *   keys  every request needs an API key (API_KEYS); no console sign-in
+ *   dev   development only: "sign in as" one of the seeded demo users
+ *   oidc  sign in with Microsoft Entra ID (OpenID Connect)
+ */
+export type AuthMode = 'open' | 'keys' | 'dev' | 'oidc';
+
+function buildAuthConfig() {
+    const raw = (process.env.AUTH_MODE || '').trim().toLowerCase();
+    const mode: AuthMode = (raw || (apiKeys.size > 0 ? 'keys' : 'open')) as AuthMode;
+    if (!['open', 'keys', 'dev', 'oidc'].includes(mode)) throw new Error('AUTH_MODE must be open, keys, dev or oidc');
+    if (mode === 'keys' && apiKeys.size === 0) throw new Error('AUTH_MODE=keys needs API_KEYS');
+    if (env === 'production' && (mode === 'open' || mode === 'dev')) {
+        throw new Error(`AUTH_MODE=${mode} is for development only; use oidc (or keys) when NODE_ENV=production`);
+    }
+
+    // Entra ID: issuer https://login.microsoftonline.com/<tenant id>/v2.0 (single-tenant app registration).
+    const entraTenant = (process.env.ENTRA_TENANT_ID || '').trim();
+    const issuer = ((process.env.OIDC_ISSUER || '').trim() || (entraTenant ? `https://login.microsoftonline.com/${entraTenant}/v2.0` : '')).replace(/\/+$/, '');
+    const oidc = {
+        issuer,
+        clientId: (process.env.OIDC_CLIENT_ID || '').trim(),
+        clientSecret: process.env.OIDC_CLIENT_SECRET || '',
+        redirectUri: (process.env.OIDC_REDIRECT_URI || '').trim(),
+        scopes: (process.env.OIDC_SCOPES || 'openid profile email').trim(),
+        /** Display name of the identity provider on the sign-in button. */
+        providerName: (process.env.OIDC_PROVIDER_NAME || 'Microsoft').trim(),
+    };
+    if (mode === 'oidc') {
+        const missing = [
+            !oidc.issuer && 'ENTRA_TENANT_ID (or OIDC_ISSUER)',
+            !oidc.clientId && 'OIDC_CLIENT_ID',
+            !oidc.clientSecret && 'OIDC_CLIENT_SECRET',
+            !oidc.redirectUri && 'OIDC_REDIRECT_URI',
+        ].filter(Boolean);
+        if (missing.length) throw new Error(`AUTH_MODE=oidc needs ${missing.join(', ')}`);
+        if (env === 'production' && !oidc.redirectUri.startsWith('https://')) throw new Error('OIDC_REDIRECT_URI must use https in production');
+    }
+
+    // Signs the short-lived sign-in state cookie. Random per process when unset (fine for one instance).
+    const sessionSecret = process.env.SESSION_SECRET || '';
+    if (env === 'production' && mode === 'oidc' && sessionSecret.length < 32) {
+        throw new Error('SESSION_SECRET (at least 32 characters) is required when NODE_ENV=production');
+    }
+    return {
+        mode,
+        oidc,
+        sessionSecret: sessionSecret || crypto.randomBytes(32).toString('hex'),
+        idleMinutes: intFromEnv('SESSION_IDLE_MINUTES', 30),
+        absoluteHours: intFromEnv('SESSION_ABSOLUTE_HOURS', 12),
+        /** Cookies are Secure when the app is served over https. */
+        secureCookies: env === 'production' || (process.env.PUBLIC_BASE_URL || '').startsWith('https://') || oidc.redirectUri.startsWith('https://'),
+    };
 }
+
+const auth = buildAuthConfig();
 
 export const config = {
     env,
@@ -96,6 +152,7 @@ export const config = {
     corsOrigins: (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
     logLevel: (process.env.LOG_LEVEL || (isTest ? 'silent' : 'info')).toLowerCase(),
     apiKeys,
+    auth,
     db,
     paths: {
         migrations: path.join(__dirname, '..', 'database', 'migrations'),

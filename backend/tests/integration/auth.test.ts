@@ -29,7 +29,7 @@ describe('API key authentication', () => {
     it('tells the UIs that keys are required, without needing a key', async () => {
         const res = await request(app).get('/api/auth-mode');
         expect(res.status).toBe(200);
-        expect(res.body).toEqual({ apiKeysRequired: true });
+        expect(res.body).toMatchObject({ apiKeysRequired: true, mode: 'keys', signIn: false });
     });
 
     it('rejects missing and unknown keys', async () => {
@@ -49,7 +49,10 @@ describe('API key authentication', () => {
         const res = await request(app).post('/productCatalogManagement/v5/productSpecification').set('x-api-key', READER_KEY).send({ name: 'Nope' });
         expect(res.status).toBe(403);
         const me = await request(app).get('/api/internal/me').set('x-api-key', ADMIN_KEY);
-        expect(me.body).toEqual({ tenantId: TENANT_A, role: 'admin', authMode: 'api-key' });
+        expect(me.body).toMatchObject({ tenantId: TENANT_A, role: 'admin', authMode: 'api-key' });
+        expect(me.body.permissions).toHaveLength(17);
+        const reader = await request(app).get('/api/internal/me').set('x-api-key', READER_KEY);
+        expect(reader.body).toMatchObject({ role: 'reader', permissions: ['catalogue.read', 'quote.run', 'audit.read'] });
     });
 });
 
@@ -58,7 +61,7 @@ describe('platform endpoints', () => {
     afterAll(async () => require('../../db/pool').closePool());
 
     it('reports development mode when no keys are configured', async () => {
-        expect((await request(app).get('/api/auth-mode')).body).toEqual({ apiKeysRequired: false });
+        expect((await request(app).get('/api/auth-mode')).body).toMatchObject({ apiKeysRequired: false, mode: 'open', signIn: false });
     });
 
     it('reports liveness and readiness', async () => {

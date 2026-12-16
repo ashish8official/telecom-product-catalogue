@@ -12,9 +12,11 @@ const sqlFiles = (dir: string): string[] =>
         .filter((f) => f.endsWith('.sql'))
         .sort();
 
-/** Runs every seed file in order. Seed files carry their own transaction and safety guard. */
-export async function runSeeds(client: Client): Promise<string[]> {
-    const files = sqlFiles(config.paths.seeds);
+/** Runs every seed file in order (or only `only`). Seed files carry their own transaction and safety guard. */
+export async function runSeeds(client: Client, only?: string): Promise<string[]> {
+    const all = sqlFiles(config.paths.seeds);
+    if (only && !all.includes(only)) throw new Error(`Unknown seed file "${only}" (available: ${all.join(', ')})`);
+    const files = only ? [only] : all;
     for (const file of files) {
         await client.query(fs.readFileSync(path.join(config.paths.seeds, file), 'utf8'));
     }

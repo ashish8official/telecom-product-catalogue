@@ -278,6 +278,5 @@
     shortcut('/', 'Search offerings', () => { const i = document.getElementById('offer-search'); if (i) i.focus(); });
     shortcut('escape', 'Close the price breakdown', () => { if (state.selectedId) { state.selectedId = null; renderOffers(); } }, 'Esc');
 
-    renderSessionBar();
-    start();
+    renderSessionBar().then((ok) => { if (ok !== false) start(); });
 })();

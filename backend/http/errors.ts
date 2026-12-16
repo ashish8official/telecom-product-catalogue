@@ -19,7 +19,7 @@ export class AppError extends Error {
 
 export const badRequest = (message: string, details?: unknown) => new AppError(400, 'BAD_REQUEST', message, details);
 export const unauthorized = (message = 'Authentication required') => new AppError(401, 'UNAUTHORIZED', message);
-export const forbidden = (message = 'This operation is not allowed for your role') => new AppError(403, 'FORBIDDEN', message);
+export const forbidden = (message = 'This operation is not allowed for your role', details?: unknown) => new AppError(403, 'FORBIDDEN', message, details);
 export const notFound = (what: string, id?: string) =>
     new AppError(404, 'NOT_FOUND', id ? `${what} ${id} not found` : `${what} not found`);
 export const conflict = (message: string, details?: unknown) => new AppError(409, 'CONFLICT', message, details);
@@ -38,6 +38,7 @@ const PG = {
     NUMERIC_OVERFLOW: '22003',
     STRING_TOO_LONG: '22001',
     CATALOGUE_LOCKED: 'CV001',
+    ACCESS_RULE: 'AC001',
     RAISED: 'P0001',
 };
 
@@ -70,6 +71,7 @@ export function toAppError(err: unknown): AppError {
 
     switch (pgCode) {
         case PG.CATALOGUE_LOCKED:
+        case PG.ACCESS_RULE:
             return conflict(message);
         case PG.UNIQUE:
             return conflict('A record with the same identifying values already exists', { constraint });
