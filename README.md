@@ -25,6 +25,8 @@ It covers commercial configuration only. Subscribers, usage and provisioning bel
 | ![Command palette](docs/images/admin-search.jpg) | ![Offering page](docs/images/admin-offering.jpg) |
 | **Markets: India and its 22 telecom circles** | **Catalogue viewer (TMF APIs only)** |
 | ![Market tree](docs/images/admin-markets.jpg) | ![Viewer](docs/images/viewer.jpg) |
+| **Review: the approver sees who changed the draft** | **Activity: every change, with who and when** |
+| ![Version under review with the four-eyes note and history](docs/images/admin-version-review.jpg) | ![Activity page](docs/images/admin-activity.jpg) |
 
 ## Quick start
 
@@ -73,6 +75,21 @@ docker compose up --build
 docker compose exec api npm run db:seed
 ```
 
+### Try the roles with demo people
+
+To see the console as different people, add `AUTH_MODE=dev` to `backend/.env` and restart. `npm run db:seed` also creates the demo people. On `/admin/`, choose one:
+
+| Person | Roles | Try this |
+|---|---|---|
+| Priya Product (`product@demo.local`) | Product manager | Edit an offering in the India v2 draft |
+| Rahul Pricing (`pricing@demo.local`) | Pricing manager | Change a price in the same draft |
+| Amina Approver (`approver@demo.local`) | Approver | Approve the draft. Allowed, because she did not change it |
+| Kofi Release (`release@demo.local`) | Release manager | Release the approved version |
+| Fatima Finance, Vikram Viewer, Asha Admin | Finance, Viewer, Operator admin | See how the console changes with the role |
+| Demo – all roles (`everything@demo.local`) | All of them | Edit a draft, then notice that Approve is gone (four-eyes) |
+
+For real sign-in with Microsoft Entra ID, set `AUTH_MODE=oidc` ([setup guide](docs/entra-id-setup.md)).
+
 ### Upgrading a database created before the migration runner
 
 Back up first (`pg_dump -Fc`), then record what is already applied, once:
@@ -84,6 +101,8 @@ npm run db:baseline -- 016
 ```bash
 npm run db:migrate
 ```
+
+Migration 023 creates the database role `catalogue_app` that row-level security is built on. The user that runs migrations needs the right to create roles (a superuser does). The user the API logs in as must be a superuser or a member of `catalogue_app` (see [docs/operations.md](docs/operations.md)).
 
 ## Demo data
 
@@ -127,13 +146,13 @@ Tables sort by clicking a column header. A light, dark or system theme can be ch
 
 ## APIs
 
-All requests carry the tenant. In development (no `API_KEYS` set) that is a header:
+Every request names its operator (tenant). With the default `AUTH_MODE=open` (development only, used when no `API_KEYS` are set), that is a header:
 
 ```bash
 curl -H "x-tenant-id: 37000000-0000-4000-a000-000000000000" "http://localhost:3000/productCatalogManagement/v5/productOffering"
 ```
 
-With `API_KEYS` configured (required in production), send `x-api-key: <key>` instead. The key decides the tenant and whether the caller may write.
+Systems such as a CRM send `x-api-key: <key>` instead: the key decides the operator and whether the caller may write, and works in every mode. People use the console with Entra ID sign-in (`AUTH_MODE=oidc`). Every route needs a permission; a refusal (403) names the one that was missing.
 
 ### TMF620 Product Catalog Management v5
 
@@ -184,20 +203,41 @@ See [docs/pricing-engine.md](docs/pricing-engine.md) and [docs/resolution-engine
 flowchart LR
     CRM[CRM / Order management / Billing] -- TMF620 + TMF674 --> ADP
     VIEW[Catalogue viewer] -- TMF620 + TMF674 --> ADP
-    ADMIN[Administration console] -- internal API --> INT
+    ADMIN[Administration console] -- internal API --> AUTH
+    IDP[Microsoft Entra ID] -. sign-in .-> AUTH
+    PROM[Prometheus + Grafana] -. /metrics .-> API
     subgraph API[Node.js + Express]
+        AUTH[Sign-in · API keys<br/>permission per route]
         ADP[TM Forum adapters<br/>translation only]
         INT[Internal API]
-        SVC[Services<br/>lifecycle · rules · resolution engine]
+        SVC[Services<br/>lifecycle · four-eyes · rules · resolution engine]
         REPO[Repositories<br/>tenant-scoped SQL]
+        AUTH --> INT
         ADP --> SVC
         INT --> SVC
         SVC --> REPO
     end
-    REPO --> DB[(PostgreSQL<br/>constraints · immutability triggers<br/>resolve_price)]
+    REPO -- one connection per request, as catalogue_app --> DB[(PostgreSQL<br/>row-level security · audit triggers<br/>immutability triggers · resolve_price)]
 ```
 
-A modular monolith. The TM Forum adapters are the only surface other systems use: they translate and contain no business rules. Business rules live in the services and are backed by database constraints and triggers, so they hold for every writer. More in [docs/architecture.md](docs/architecture.md).
+A modular monolith. The TM Forum adapters are the only surface other systems use: they translate and contain no business rules. Business rules live in the services and are backed by database constraints and triggers, so they hold for every writer:
+- the database records every change in the audit log;
+- row-level security keeps each operator's data apart;
+- released versions cannot be edited.
+
+More in [docs/architecture.md](docs/architecture.md).
+
+## Operations
+
+| What | How |
+|---|---|
+| Health | `GET /health` (process up), `GET /ready` (database reachable) |
+| Metrics | `GET /metrics` in Prometheus format: requests and response times per route, errors, refusals, database pool and query times, slow queries |
+| Alerts and dashboard | `docker/monitoring/`: Prometheus with 8 alert rules, Alertmanager, and a ready-made Grafana dashboard (`docker compose up -d` there) |
+| Logs | JSON lines with request id, operator, status and duration; slow queries as warnings |
+| Load test | `npm run load-test`: offering list and read, price list and quote, each with a response-time target |
+
+Baseline on a developer laptop (one API process, 25 concurrent clients): 320–770 requests/s per scenario, 97.5% of requests answered within 60–123 ms, no errors. Details, alert runbook and production notes: [docs/operations.md](docs/operations.md).
 
 ## Configuration
 
@@ -235,10 +275,7 @@ All commands run in `backend/`.
 | `npm run load-test -- --url <url> --key <reader key>` | Load test with response-time targets; reads only. See [docs/operations.md](docs/operations.md) |
 | `npm run access:grant -- --tenant <id> --email <email> --role <role>` | Give a person a role in an operator (also `access:revoke`, `access:list`). See [docs/access-control.md](docs/access-control.md) |
 | `npm run db:seed -- --file 018_demo_users.sql` | Load only the demo people for `AUTH_MODE=dev` sign-in (keeps your catalogue data) |
-
 | `npm run build:release` | Self-contained zip in `release/` (compiled code + dependencies) for sharing |
-
-**Sign-in:** set `AUTH_MODE=dev` to sign in as demo people, or `AUTH_MODE=oidc` to use Microsoft Entra ID (Free tier). Setup: [docs/entra-id-setup.md](docs/entra-id-setup.md).
 
 CI (GitHub Actions) runs the type check, the rollback check, the SQL tests and the Jest suite on every pull request.
 
@@ -246,7 +283,7 @@ CI (GitHub Actions) runs the type check, the rollback check, the SQL tests and t
 backend/    API server: api/ (tmf620, tmf674, internal), services/, repositories/, domain/, db/, tests/
 database/   migrations/ (each with a rollback), tests/, seeds/
 frontend/   catalogue-admin/, catalogue-viewer/, shared/ (styles, helpers)
-docs/       architecture, domain model, constraints, pricing, markets, policies, TM Forum mapping, seed data
+docs/       user guide, architecture, domain model, constraints, access control, operations, pricing, markets, policies, TM Forum mapping, seed data
 docker/     Dockerfile, monitoring/ (Prometheus, alert rules, Alertmanager, Grafana dashboard)
 ```
 
