@@ -10,6 +10,7 @@ Technical design: [access-control.md](access-control.md). Operations: [operation
 - If you work for more than one operator (for example India and Africa), pick one after signing in. You can switch later from the menu at the top right. Everything you see and change belongs to that operator only: the database itself refuses to show or change another operator's data.
 - The console only shows the buttons you are allowed to use. If something you need is missing, ask your operator administrator for the right role.
 - Development mode (`AUTH_MODE=dev`) replaces sign-in with a list of demo people, each with different roles, so you can try the rules safely.
+- **Language.** Use the **EN | हिं** switch at the top right (also on the sign-in page) to show the console and the catalogue viewer in English or Hindi. The page reloads in the chosen language and stays on the same screen; the choice is remembered in this browser. Only the interface changes: catalogue data such as offering, charge and market names stays exactly as it was entered, and the TMF APIs always answer in English.
 
 ## 2. Roles
 

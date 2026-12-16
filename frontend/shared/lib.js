@@ -3,10 +3,59 @@
 (function () {
     'use strict';
 
+    // ---- language: English (default) or Hindi ---------------------------------------------------------
+    // Interface text is written in English and passed through t(), keyed by the English text. The Hindi dictionary
+    // (/assets/i18n-hi.js, loaded before this file) maps each English text to Hindi; anything missing
+    // falls back to English. {0}, {1} … are filled in from t()'s extra arguments. Catalogue data (names
+    // people type in) and the TMF APIs are never translated.
+    const LANGUAGES = [
+        { code: 'en', name: 'English', short: 'EN', locale: undefined },
+        { code: 'hi', name: 'हिन्दी', short: 'हिं', locale: 'hi-IN-u-nu-latn' }, // Hindi words, Western digits
+    ];
+    const TRANSLATIONS = window.CatalogueTranslations || {};
+    const lang = (() => {
+        let saved = null;
+        try {
+            saved = localStorage.getItem('ui.lang');
+        } catch {
+            /* storage unavailable: English */
+        }
+        return saved && saved !== 'en' && TRANSLATIONS[saved] ? saved : 'en';
+    })();
+    const dictionary = lang === 'en' ? null : TRANSLATIONS[lang];
+    const locale = LANGUAGES.find((l) => l.code === lang).locale;
+    document.documentElement.lang = lang;
+
+    /** Returns the text in the chosen language, with {0}, {1} … replaced by the extra arguments. */
+    function t(key, ...args) {
+        const text = (dictionary && dictionary.messages[key]) || key;
+        return args.length ? text.replace(/\{(\d+)\}/g, (_, i) => (args[i] === undefined || args[i] === null ? '' : String(args[i]))) : text;
+    }
+
+    /** Messages written by the server: exact matches first, then the dictionary's patterns. */
+    function serverText(message) {
+        if (!dictionary || typeof message !== 'string') return message;
+        if (dictionary.messages[message]) return dictionary.messages[message];
+        for (const [pattern, replacement] of dictionary.patterns || []) {
+            if (pattern.test(message)) return message.replace(pattern, replacement);
+        }
+        return message;
+    }
+
+    /** Translates the fixed text in the HTML pages: elements marked data-i18n, data-i18n-label (aria-label). */
+    function translateStatic() {
+        if (!dictionary) return;
+        document.title = t(document.title);
+        for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.textContent.trim());
+        for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', t(el.getAttribute('aria-label')));
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', translateStatic);
+    else translateStatic();
+
     const SEED_TENANTS = [
-        { id: '17000000-0000-4000-a000-000000000000', label: 'Africa Telecom (demo)' },
-        { id: '37000000-0000-4000-a000-000000000000', label: 'India Telecom (demo)' },
-        { id: '27000000-0000-4000-a000-000000000000', label: 'Northwind Mobile (demo)' },
+        { id: '17000000-0000-4000-a000-000000000000', label: t('Africa Telecom (demo)') },
+        { id: '37000000-0000-4000-a000-000000000000', label: t('India Telecom (demo)') },
+        { id: '27000000-0000-4000-a000-000000000000', label: t('Northwind Mobile (demo)') },
     ];
 
     const store = {
@@ -126,7 +175,7 @@
                 busy(-1);
             }
         } catch (err) {
-            throw new ApiError(0, 'The API is not reachable. Is the server running?');
+            throw new ApiError(0, t('The API is not reachable. Is the server running?'));
         }
         if (res.status === 204) return { data: null, headers: res.headers };
         const text = await res.text();
@@ -140,7 +189,7 @@
             // The session ended (expired, signed out elsewhere, or disabled): back to the sign-in page.
             if (res.status === 401 && mode.signIn && !url.startsWith('/auth/')) showSignIn('expired');
             // internal API: {error:{message,details}}; TMF620: {reason,message}
-            const message = (data && data.error && data.error.message) || (data && data.reason) || `HTTP ${res.status}`;
+            const message = (data && data.error && data.error.message) || (data && data.reason) || t('HTTP {0}', res.status);
             const details = (data && data.error && data.error.details) || (data && data.message) || undefined;
             throw new ApiError(res.status, message, details);
         }
@@ -148,14 +197,15 @@
     }
 
     function errorText(err) {
-        if (!(err instanceof ApiError)) return String(err && err.message ? err.message : err);
+        if (!(err instanceof ApiError)) return serverText(String(err && err.message ? err.message : err));
         let detail = '';
         if (Array.isArray(err.details)) {
-            detail = err.details.map((d) => (typeof d === 'string' ? d : d.field ? `${d.field}: ${d.message}` : JSON.stringify(d))).join('; ');
+            detail = err.details.map((d) => (typeof d === 'string' ? d : d.field ? `${d.field}: ${serverText(d.message)}` : JSON.stringify(d))).join('; ');
         } else if (err.details && typeof err.details === 'object' && err.details.allowed) {
-            detail = `allowed: ${err.details.allowed.join(', ') || 'none'}`;
+            detail = t('allowed: {0}', err.details.allowed.join(', ') || 'none');
         }
-        return detail ? `${err.message} (${detail})` : err.message;
+        const message = serverText(err.message);
+        return detail ? `${message} (${detail})` : message;
     }
 
     function money(value, currency) {
@@ -165,7 +215,7 @@
         // The engine itself always works with the full NUMERIC(16,6) value.
         const small = Number.isFinite(n) && n !== 0 && Math.abs(n) < 1;
         const formatted = Number.isFinite(n)
-            ? n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: small ? 6 : 2 })
+            ? n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: small ? 6 : 2 })
             : String(value);
         return currency ? `${formatted} ${currency}` : formatted;
     }
@@ -173,33 +223,33 @@
     function date(value) {
         if (!value) return '—';
         const d = new Date(value);
-        return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+        return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
     }
 
     // ---- plain-language vocabulary -------------------------------------------------------------------
     // The engine stores machine values (RECURRING, ONE_TIME …). People should never have to read them.
 
     const LABELS = {
-        status: { DRAFT: 'Draft', APPROVED: 'Approved', RELEASED: 'Released', RETIRED: 'Retired', ACTIVE: 'Active', OBSOLETE: 'Obsolete' },
-        offeringType: { BASE: 'Base plan', ADDON: 'Add-on', BUNDLE: 'Bundle', STANDALONE: 'Standalone' },
-        serviceType: { PREPAID: 'Prepaid', POSTPAID: 'Postpaid', BOTH: 'Prepaid & postpaid' },
-        chargeType: { RECURRING: 'Recurring', ONE_TIME: 'One-time', USAGE: 'Usage-based' },
-        period: { DAY: 'Daily', WEEK: 'Weekly', MONTH: 'Monthly', QUARTER: 'Quarterly', YEAR: 'Yearly' },
+        status: { DRAFT: t('Draft'), APPROVED: t('Approved'), RELEASED: t('Released'), RETIRED: t('Retired'), ACTIVE: t('Active'), OBSOLETE: t('Obsolete') },
+        offeringType: { BASE: t('Base plan'), ADDON: t('Add-on'), BUNDLE: t('Bundle'), STANDALONE: t('Standalone') },
+        serviceType: { PREPAID: t('Prepaid'), POSTPAID: t('Postpaid'), BOTH: t('Prepaid & postpaid') },
+        chargeType: { RECURRING: t('Recurring'), ONE_TIME: t('One-time'), USAGE: t('Usage-based') },
+        period: { DAY: t('Daily'), WEEK: t('Weekly'), MONTH: t('Monthly'), QUARTER: t('Quarterly'), YEAR: t('Yearly') },
         perPeriod: { DAY: 'day', WEEK: 'week', MONTH: 'month', QUARTER: 'quarter', YEAR: 'year' },
-        calc: { FLAT: 'Fixed amount', PERCENTAGE: 'Percentage of earlier charges' },
-        stacking: { ADDITIVE: 'Adds to other charges', OVERRIDE: 'Replaces lower-priority charges' },
-        relationship: { REQUIRES: 'Requires', EXCLUDES: 'Cannot be combined with', UPGRADE: 'Upgrades to' },
-        restriction: { EXCLUDE: 'Not sold here', INCLUDE: 'Sold here (exception)' },
-        scope: { SUBSCRIBER: 'Subscriber', ACCOUNT: 'Account', MARKET: 'Market' },
-        source: { SUBSCRIBER: 'Subscriber price', ACCOUNT: 'Account price', MARKET: 'Market price', CATALOGUE_RATE: 'List price' },
-        marketType: { GROUP: 'Group', COUNTRY: 'Country', REGION: 'Region', CITY: 'City', ZONE: 'Zone' },
-        taxLevel: { SPECIFIC_MARKET: 'this market', PARENT_MARKET: 'parent market', GENERIC: 'all markets' },
+        calc: { FLAT: t('Fixed amount'), PERCENTAGE: t('Percentage of earlier charges') },
+        stacking: { ADDITIVE: t('Adds to other charges'), OVERRIDE: t('Replaces lower-priority charges') },
+        relationship: { REQUIRES: t('Requires'), EXCLUDES: t('Cannot be combined with'), UPGRADE: t('Upgrades to') },
+        restriction: { EXCLUDE: t('Not sold here'), INCLUDE: t('Sold here (exception)') },
+        scope: { SUBSCRIBER: t('Subscriber'), ACCOUNT: t('Account'), MARKET: t('Market') },
+        source: { SUBSCRIBER: t('Subscriber price'), ACCOUNT: t('Account price'), MARKET: t('Market price'), CATALOGUE_RATE: t('List price') },
+        marketType: { GROUP: t('Group'), COUNTRY: t('Country'), REGION: t('Region'), CITY: t('City'), ZONE: t('Zone') },
+        taxLevel: { SPECIFIC_MARKET: t('this market'), PARENT_MARKET: t('parent market'), GENERIC: t('all markets') },
         role: {
-            viewer: 'Viewer', product_manager: 'Product manager', pricing_manager: 'Pricing manager', approver: 'Approver',
-            release_manager: 'Release manager', finance: 'Finance', operator_admin: 'Operator admin',
+            viewer: t('Viewer'), product_manager: t('Product manager'), pricing_manager: t('Pricing manager'), approver: t('Approver'),
+            release_manager: t('Release manager'), finance: t('Finance'), operator_admin: t('Operator admin'),
         },
         // TMF620 vocabulary, for the viewer
-        tmfRelationship: { requires: 'Requires', excludes: 'Cannot be combined with', upgradeTo: 'Upgrades to' },
+        tmfRelationship: { requires: t('Requires'), excludes: t('Cannot be combined with'), upgradeTo: t('Upgrades to') },
     };
 
     const titleCase = (v) =>
@@ -252,10 +302,10 @@
     function describeRule(rule) {
         if (!rule || typeof rule !== 'object') return String(rule ?? '—');
         const parts = Object.entries(rule).map(([k, v]) => {
-            if (k === 'time_window' && v && typeof v === 'object') return `Between ${v.start} and ${v.end} (market local time)`;
-            return `${humanKey(k)} is ${humanValue(v)}`;
+            if (k === 'time_window' && v && typeof v === 'object') return t('Between {0} and {1} (market local time)', v.start, v.end);
+            return t('{0} is {1}', humanKey(k), humanValue(v));
         });
-        return parts.length ? parts.join('; ') : 'No conditions';
+        return parts.length ? parts.join('; ') : t('No conditions');
     }
 
     /** JSON Schema → short list of the fields it allows. */
@@ -263,17 +313,17 @@
         const props = (schema && schema.properties) || {};
         const required = new Set((schema && schema.required) || []);
         const fields = Object.entries(props).map(([k, p]) => {
-            const kind = p.enum ? `one of ${p.enum.map(humanValue).join(', ')}` : p.type || 'any value';
+            const kind = p.enum ? t('one of {0}', p.enum.map(humanValue).join(', ')) : p.type || t('any value');
             return `${humanKey(k)}: ${kind}${required.has(k) ? ' (required)' : ''}`;
         });
-        return fields.length ? fields : ['Any fields'];
+        return fields.length ? fields : [t('Any fields')];
     }
 
     function statusBadge(status) {
         const raw = String(status || '');
         const s = raw.toLowerCase();
         const cls = { draft: 'draft', approved: 'approved', released: 'released', retired: 'retired', active: 'ok', 'in design': 'draft', 'in test': 'approved', launched: 'released' }[s] || '';
-        const text = LABELS.status[raw] || (s === 'launched' ? 'Available' : s === 'in design' ? 'In design' : titleCase(raw));
+        const text = LABELS.status[raw] || (s === 'launched' ? t('Available') : s === 'in design' ? t('In design') : titleCase(raw));
         return h(`span.badge${cls ? '.' + cls : ''}`, text);
     }
 
@@ -361,12 +411,12 @@
         });
     }
 
-    function confirmDialog(message, { title = 'Please confirm', confirmLabel = 'Confirm', danger = false } = {}) {
+    function confirmDialog(message, { title = t('Please confirm'), confirmLabel = t('Confirm'), danger = false } = {}) {
         return openDialog({
             title,
             body: h('p', message),
             actions: [
-                { label: 'Cancel', value: false },
+                { label: t('Cancel'), value: false },
                 { label: confirmLabel, primary: !danger, danger, solid: danger, value: true, submit: true },
             ],
         }).then((v) => v === true);
@@ -386,9 +436,9 @@
         const render = () => {
             clear(host);
             const label = mode.apiKeysRequired
-                ? session.apiKey() ? `API key ••••${session.apiKey().slice(-4)}` : 'Sign in with API key'
+                ? session.apiKey() ? t('API key ••••{0}', session.apiKey().slice(-4)) : t('Sign in with API key')
                 : tenantLabel(session.tenantId());
-            const btn = h('button.btn.connection', { type: 'button', title: 'Change tenant or API key', 'aria-label': `Connection: ${label}` },
+            const btn = h('button.btn.connection', { type: 'button', title: t('Change tenant or API key'), 'aria-label': t('Connection: {0}', label) },
                 h('span.dot', { class: mode.apiKeysRequired && !session.apiKey() ? 'off' : 'on' }), h('span.label', label), h('span.caret', { 'aria-hidden': 'true' }, '▾'));
             btn.addEventListener('click', open);
             host.appendChild(btn);
@@ -403,45 +453,45 @@
             let body;
             let readValue;
             if (mode.apiKeysRequired) {
-                const keyInput = h('input', { type: 'password', name: 'apiKey', autocomplete: 'off', value: session.apiKey(), placeholder: 'Paste your API key' });
+                const keyInput = h('input', { type: 'password', name: 'apiKey', autocomplete: 'off', value: session.apiKey(), placeholder: t('Paste your API key') });
                 body = h('div.stack',
-                    h('p.muted', 'This server requires an API key. The key decides which tenant you see and whether you can make changes.'),
-                    field('API key', keyInput), error);
+                    h('p.muted', t('This server requires an API key. The key decides which tenant you see and whether you can make changes.')),
+                    field(t('API key'), keyInput), error);
                 readValue = () => ({ apiKey: keyInput.value.trim() });
             } else {
                 const known = [...SEED_TENANTS];
                 if (!known.some((t) => t.id === session.tenantId())) known.push({ id: session.tenantId(), label: session.tenantId() });
-                const sel = select('tenant', [...known.map((t) => ({ value: t.id, label: t.label })), { value: '__custom', label: 'Other tenant (enter UUID)…' }], { value: session.tenantId() });
+                const sel = select('tenant', [...known.map((t) => ({ value: t.id, label: t.label })), { value: '__custom', label: t('Other tenant (enter UUID)…') }], { value: session.tenantId() });
                 const custom = h('input', { name: 'customTenant', placeholder: '00000000-0000-4000-a000-000000000000', autocomplete: 'off' });
-                const customField = h('div.hidden', field('Tenant UUID', custom));
+                const customField = h('div.hidden', field(t('Tenant UUID'), custom));
                 sel.addEventListener('change', () => {
                     customField.classList.toggle('hidden', sel.value !== '__custom');
                     if (sel.value === '__custom') custom.focus();
                 });
                 body = h('div.stack',
-                    h('p.muted', 'This server runs in development mode without API keys, so you choose the tenant here. Configure API_KEYS on the server before sharing it.'),
-                    field('Tenant', sel), customField, error);
+                    h('p.muted', t('This server runs in development mode without API keys, so you choose the tenant here. Configure API_KEYS on the server before sharing it.')),
+                    field(t('Tenant'), sel), customField, error);
                 readValue = () => ({ tenantId: sel.value === '__custom' ? custom.value.trim() : sel.value });
             }
 
             const result = await openDialog({
-                title: 'Connection',
+                title: t('Connection'),
                 body,
                 actions: [
-                    { label: 'Cancel', value: null },
-                    ...(mode.apiKeysRequired && session.apiKey() ? [{ label: 'Sign out', danger: true, value: () => ({ apiKey: '' }) }] : []),
+                    { label: t('Cancel'), value: null },
+                    ...(mode.apiKeysRequired && session.apiKey() ? [{ label: t('Sign out'), danger: true, value: () => ({ apiKey: '' }) }] : []),
                     {
-                        label: 'Save',
+                        label: t('Save'),
                         primary: true,
                         submit: true,
                         value: async () => {
                             const v = readValue();
                             if (v.tenantId !== undefined && !UUID_RE.test(v.tenantId)) {
-                                showError('Enter a tenant UUID such as 17000000-0000-4000-a000-000000000000.');
+                                showError(t('Enter a tenant UUID such as 17000000-0000-4000-a000-000000000000.'));
                                 return undefined;
                             }
                             if (v.apiKey !== undefined && v.apiKey === '') {
-                                showError('Paste an API key.');
+                                showError(t('Paste an API key.'));
                                 return undefined;
                             }
                             const previous = { tenantId: session.tenantId(), apiKey: session.apiKey() };
@@ -452,7 +502,7 @@
                             } catch (err) {
                                 session.setTenantId(previous.tenantId);
                                 session.setApiKey(previous.apiKey);
-                                showError(err.status === 401 ? 'That API key was not accepted.' : errorText(err));
+                                showError(err.status === 401 ? t('That API key was not accepted.') : errorText(err));
                                 return undefined;
                             }
                             return v;
@@ -474,13 +524,13 @@
     // ---- signed-in sessions (Microsoft Entra ID or demo users) --------------------------------------------
 
     const SIGNIN_MESSAGES = {
-        no_access: 'Your account has no access to the catalogue yet. Ask an operator admin to give you a role.',
-        disabled: 'Your access has been disabled. Contact an operator admin.',
-        no_email: 'Your account has no email address, so it cannot be matched to a role. Contact your IT team.',
-        cancelled: 'Sign-in was cancelled.',
-        expired: 'Your session has ended. Please sign in again.',
-        invalid_token: 'Sign-in could not be verified. Please try again.',
-        provider_error: 'The sign-in service reported a problem. Please try again, or contact your IT team.',
+        no_access: t('Your account has no access to the catalogue yet. Ask an operator admin to give you a role.'),
+        disabled: t('Your access has been disabled. Contact an operator admin.'),
+        no_email: t('Your account has no email address, so it cannot be matched to a role. Contact your IT team.'),
+        cancelled: t('Sign-in was cancelled.'),
+        expired: t('Your session has ended. Please sign in again.'),
+        invalid_token: t('Sign-in could not be verified. Please try again.'),
+        provider_error: t('The sign-in service reported a problem. Please try again, or contact your IT team.'),
     };
 
     let signInShown = false;
@@ -498,7 +548,7 @@
         const page = h('div.signin-page', { role: 'main' },
             h('section.card.signin-card',
                 h('div.card-body.stack',
-                    h('div.brand', h('div.brand-mark', { 'aria-hidden': 'true' }, 'PC'), h('div.brand-text', h('h1', 'Product Catalogue'), h('div.small.muted', 'Sign in to continue'))),
+                    h('div.signin-head', h('div.brand', h('div.brand-mark', { 'aria-hidden': 'true' }, 'PC'), h('div.brand-text', h('h1', t('Product Catalogue')), h('div.small.muted', t('Sign in to continue')))), languageSwitch()),
                     why && SIGNIN_MESSAGES[why] ? h(`div.callout${why === 'cancelled' || why === 'expired' ? '' : '.danger'}`, { role: 'alert' }, h('div', SIGNIN_MESSAGES[why])) : null,
                     choices)));
         document.body.appendChild(page);
@@ -507,19 +557,19 @@
         if (mode.mode === 'oidc') {
             const returnTo = location.pathname + location.hash;
             choices.append(
-                h('a.btn.primary.signin-button', { href: `/auth/login?returnTo=${encodeURIComponent(returnTo)}` }, `Sign in with ${mode.providerName || 'Microsoft'}`),
-                h('p.small.muted', 'Use your work account. Access is managed by your operator admin.'));
+                h('a.btn.primary.signin-button', { href: `/auth/login?returnTo=${encodeURIComponent(returnTo)}` }, t('Sign in with {0}', mode.providerName || t('Microsoft'))),
+                h('p.small.muted', t('Use your work account. Access is managed by your operator admin.')));
         } else {
-            choices.append(h('p.small.muted', 'Development mode: choose a demo person. Each has different roles, so the console shows what they may do. A real deployment signs in with Microsoft Entra ID.'));
+            choices.append(h('p.small.muted', t('Development mode: choose a demo person. Each has different roles, so the console shows what they may do. A real deployment signs in with Microsoft Entra ID.')));
             try {
                 const res = await fetch('/auth/dev-users', { headers: { Accept: 'application/json' } });
                 const users = res.ok ? await res.json() : [];
-                if (!users.length) choices.append(h('div.callout.warn', h('div', 'No demo people found. Load them with: npm run db:seed -- --file 018_demo_users.sql')));
+                if (!users.length) choices.append(h('div.callout.warn', h('div', t('No demo people found. Load them with: npm run db:seed -- --file 018_demo_users.sql'))));
                 const list = h('div.user-list');
                 for (const u of users) {
                     const btn = h('button.user-choice', { type: 'button' },
                         h('span.avatar', { 'aria-hidden': 'true' }, (u.name || u.email).split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()),
-                        h('span.text', h('span.cell-title', u.name || u.email), h('span.cell-sub', `${u.email} · ${u.summary}`)));
+                        h('span.text', h('span.cell-title', u.name || u.email), h('span.cell-sub', `${u.email} · ${serverText(u.summary)}`)));
                     btn.addEventListener('click', async () => {
                         btn.disabled = true;
                         const r = await fetch('/auth/dev-login', {
@@ -530,14 +580,14 @@
                         if (r.ok) location.reload();
                         else {
                             btn.disabled = false;
-                            toast('Sign-in failed for this person', 'error');
+                            toast(t('Sign-in failed for this person'), 'error');
                         }
                     });
                     list.appendChild(btn);
                 }
                 choices.append(list);
             } catch {
-                choices.append(h('div.callout.danger', h('div', 'The server is not reachable.')));
+                choices.append(h('div.callout.danger', h('div', t('The server is not reachable.'))));
             }
         }
         const first = page.querySelector('a, button');
@@ -563,7 +613,7 @@
 
         const render = () => {
             clear(host);
-            const btn = h('button.btn.connection', { type: 'button', title: 'Your account and operator', 'aria-label': `Signed in as ${displayName}, operator ${current().label}` },
+            const btn = h('button.btn.connection', { type: 'button', title: t('Your account and operator'), 'aria-label': t('Signed in as {0}, operator {1}', displayName, current().label) },
                 h('span.avatar.small', { 'aria-hidden': 'true' }, displayName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()),
                 h('span.label', current().label), h('span.caret', { 'aria-hidden': 'true' }, '▾'));
             btn.addEventListener('click', open);
@@ -581,15 +631,15 @@
             showRoles();
             const body = h('div.stack',
                 h('div', h('div.cell-title', displayName), h('div.cell-sub', me.user.email)),
-                me.operators.length > 1 ? field('Operator', sel) : h('div', h('label', 'Operator'), h('div', current().label)),
-                h('div', h('label', 'Your roles here'), rolesHost));
+                me.operators.length > 1 ? field(t('Operator'), sel) : h('div', h('label', t('Operator')), h('div', current().label)),
+                h('div', h('label', t('Your roles here')), rolesHost));
             const result = await openDialog({
-                title: 'Your account',
+                title: t('Your account'),
                 body,
                 actions: [
-                    { label: 'Sign out', danger: true, value: 'signout' },
-                    { label: 'Close', value: null },
-                    ...(me.operators.length > 1 ? [{ label: 'Switch', primary: true, submit: true, value: () => sel.value }] : []),
+                    { label: t('Sign out'), danger: true, value: 'signout' },
+                    { label: t('Close'), value: null },
+                    ...(me.operators.length > 1 ? [{ label: t('Switch'), primary: true, submit: true, value: () => sel.value }] : []),
                 ],
             });
             if (result === 'signout') {
@@ -675,12 +725,12 @@
     theme.apply(); // runs from <head>, before the page paints
 
     function themeButton() {
-        const meta = { system: ['monitor', 'Theme: system'], light: ['sun', 'Theme: light'], dark: ['moon', 'Theme: dark'] };
+        const meta = { system: ['monitor', t('Theme: system')], light: ['sun', t('Theme: light')], dark: ['moon', t('Theme: dark')] };
         const btn = h('button.btn.ghost.icon-only', { type: 'button' });
         const paint = () => {
             const [ic, text] = meta[theme.get()];
             clear(btn).appendChild(icon(ic));
-            btn.title = `${text} (click to change)`;
+            btn.title = t('{0} (click to change)', text);
             btn.setAttribute('aria-label', text);
         };
         btn.addEventListener('click', () => {
@@ -690,6 +740,22 @@
         });
         paint();
         return btn;
+    }
+
+    /** EN | हिं switch for the top bar. Changing language reloads the page (you stay where you are). */
+    function languageSwitch() {
+        const group = h('div.lang-switch', { role: 'group', 'aria-label': t('Language') });
+        for (const l of LANGUAGES) {
+            const active = l.code === lang;
+            const btn = h('button.lang-option', { type: 'button', lang: l.code, 'aria-pressed': String(active), title: l.name, class: active ? 'active' : null }, l.short);
+            btn.addEventListener('click', () => {
+                if (active) return;
+                store.set('ui.lang', l.code === 'en' ? null : l.code);
+                location.reload();
+            });
+            group.appendChild(btn);
+        }
+        return group;
     }
 
     // ---- keyboard shortcuts ---------------------------------------------------------------------------
@@ -714,15 +780,15 @@
         });
     }
     const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
-    const keyLabel = (combo) => combo.split('+').map((k) => (k === 'mod' ? (isMac ? '⌘' : 'Ctrl') : k.length === 1 ? k.toUpperCase() : k));
+    const keyLabel = (combo) => combo.split('+').map((k) => (k === 'mod' ? (isMac ? '⌘' : t('Ctrl')) : k.length === 1 ? k.toUpperCase() : k));
     function showShortcuts() {
         openDialog({
-            title: 'Keyboard shortcuts',
+            title: t('Keyboard shortcuts'),
             body: h('dl.shortcut-list', shortcutList.flatMap((s) => [h('dt', s.description), h('dd', keyLabel(s.display).map((k) => h('kbd', k)))])),
-            actions: [{ label: 'Close', primary: true, value: null }],
+            actions: [{ label: t('Close'), primary: true, value: null }],
         });
     }
-    shortcut('?', 'Show keyboard shortcuts', showShortcuts);
+    shortcut('?', t('Show keyboard shortcuts'), showShortcuts);
 
     // ---- clipboard ---------------------------------------------------------------------------------------
 
@@ -741,11 +807,11 @@
             return ok;
         }
     }
-    function copyButton(text, labelText = 'Copy ID') {
+    function copyButton(text, labelText = t('Copy ID')) {
         const btn = h('button.btn.small', { type: 'button', title: text }, icon('copy'), labelText);
         btn.addEventListener('click', async () => {
             const ok = await copyText(text);
-            clear(btn).append(icon(ok ? 'check' : 'copy'), ok ? 'Copied' : 'Copy failed');
+            clear(btn).append(icon(ok ? 'check' : 'copy'), ok ? t('Copied') : t('Copy failed'));
             btn.classList.toggle('copied', ok);
             setTimeout(() => {
                 clear(btn).append(icon('copy'), labelText);
@@ -773,5 +839,6 @@
         SEED_TENANTS, store, h, append, clear, toast, request, ApiError, errorText, money, date, statusBadge, formValues, field, select,
         session, openDialog, confirmDialog, mountConnection, loadAuthMode, label, options, chargeKind, describeRule, describeSchema, titleCase, prettyName,
         icon, theme, themeButton, shortcut, showShortcuts, copyText, copyButton, filterBox,
+        t, lang, LANGUAGES, languageSwitch, serverText,
     };
 })();

@@ -20,6 +20,7 @@ It covers commercial configuration only. Subscribers, usage and provisioning bel
 - **Roles, review and a full change history.** Sign-in with Microsoft Entra ID; seven standard roles; a permission on every route. Every change is recorded with who made it and the old and new values. Nobody can approve or release a version they changed (four-eyes).
 - **Ready to operate.** Prometheus metrics with alert rules and a Grafana dashboard, slow-query warnings, and a load test with response-time targets.
 - **Two web apps, no build step.** An administration console with global search, keyboard shortcuts, sortable tables and a price simulator, and a catalogue viewer that uses only the public APIs, as an external CRM would.
+- **English and Hindi.** Both web apps switch between English and Hindi from the top bar. Interface text only; catalogue data and the APIs are unchanged. More languages need only a new dictionary file.
 - **Exact money.** Amounts are `NUMERIC(16,6)` in PostgreSQL and fixed-point in the engine. Floating point never touches a price.
 
 | Search anything (`Ctrl K`) | Offering detail |

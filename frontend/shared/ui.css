@@ -321,6 +321,27 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
 .check-ok { color: var(--ok); }
 .check-fail { color: var(--danger); }
 
+/* ---- language switch (EN | हिं) and Hindi typography ----------------------------------------------- */
+.lang-switch { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex: none; }
+.lang-option {
+    font: 600 12px/1 var(--font); padding: 7px 10px; min-width: 38px; border: 0; background: var(--surface);
+    color: var(--muted); cursor: pointer;
+}
+.lang-option + .lang-option { border-left: 1px solid var(--border-strong); }
+.lang-option:hover { color: var(--text); }
+.lang-option.active { background: var(--accent-soft); color: var(--accent); cursor: default; }
+.lang-option:focus-visible { outline: none; box-shadow: var(--focus); position: relative; }
+/* Devanagari: Nirmala UI ships with Windows; the others cover macOS, Android and Linux. Latin text
+   (codes, prices, names) still uses the normal font because it comes first in the stack. */
+:root:lang(hi) {
+    --font: "Segoe UI Variable Text", "Segoe UI", "Nirmala UI", "Kohinoor Devanagari", "Noto Sans Devanagari", "Mangal", system-ui, sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", "Nirmala UI", "Kohinoor Devanagari", "Noto Sans Devanagari", "Mangal", system-ui, sans-serif;
+}
+:root:lang(hi) body { line-height: 1.6; }
+:root:lang(hi) h1, :root:lang(hi) h2, :root:lang(hi) h3, :root:lang(hi) h4 { letter-spacing: 0; }
+.signin-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.lang-option[lang="hi"] { font-family: "Nirmala UI", "Kohinoor Devanagari", "Noto Sans Devanagari", "Mangal", var(--font); }
+
 /* ---- connection control & dialogs ------------------------------------------------------------------ */
 #session-bar { display: flex; flex-wrap: nowrap; }
 .btn.connection { max-width: 280px; }

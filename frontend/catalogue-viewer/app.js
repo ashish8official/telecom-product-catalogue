@@ -2,10 +2,21 @@
    (TMF620 for the catalogue and prices, TMF674 for the markets). */
 (function () {
     'use strict';
-    const { h, clear, toast, request, errorText, money, statusBadge, store, mountConnection, label, icon, themeButton, shortcut, showShortcuts, filterBox } = window.Catalogue;
+    const { h, clear, toast, request, errorText, money, statusBadge, store, mountConnection, label, icon, themeButton, shortcut, showShortcuts, filterBox, t, languageSwitch } = window.Catalogue;
     const TMF = '/productCatalogManagement/v5';
     const SITES = '/geographicSiteManagement/v5';
     const view = document.getElementById('view');
+
+    /** TMF period types ('month' …) in words: [one, several]. Unknown types are shown as sent. */
+    const PERIOD_WORDS = {
+        day: [t('day'), t('days')], week: [t('week'), t('weeks')], month: [t('month'), t('months')],
+        quarter: [t('quarter'), t('quarters')], year: [t('year'), t('years')],
+    };
+    /** 'month' → 'month'; 3 × 'month' → '3 months' (in the chosen language). */
+    function periodText(type, length) {
+        const words = PERIOD_WORDS[type || 'month'] || [type, type];
+        return length > 1 ? t('{0} {1}', length, words[1]) : words[0];
+    }
 
     const state = {
         offerings: [],
@@ -70,7 +81,7 @@
         // e.g. 'month', or '3 months' for a quarterly charge (TMF620: type month, length 3)
         const first = recurring[0] || {};
         const len = first.recurringChargePeriodLength || 1;
-        const period = len > 1 ? `${len} ${first.recurringChargePeriodType || 'month'}s` : first.recurringChargePeriodType || 'month';
+        const period = periodText(first.recurringChargePeriodType, len);
         return {
             recurringTotal,
             oneTimeTotal: sum(oneTime),
@@ -92,19 +103,19 @@
             ? h('div',
                   h('div.price',
                       h('span.price-value', money(s.hasRecurring ? s.recurringTotal : s.oneTimeTotal, s.unit)),
-                      h('span.price-unit', s.hasRecurring ? `per ${s.period}` : 'one-time')),
-                  s.hasRecurring && s.oneTimeTotal ? h('div.price-extra', `plus ${money(s.oneTimeTotal, s.unit)} one-time`) : null)
-            : h('div.muted', 'Not available in this market');
+                      h('span.price-unit', s.hasRecurring ? t('per {0}', s.period) : t('one-time'))),
+                  s.hasRecurring && s.oneTimeTotal ? h('div.price-extra', t('plus {0} one-time', money(s.oneTimeTotal, s.unit))) : null)
+            : h('div.muted', t('Not available in this market'));
         const badges = [
-            s.personalised ? h('span.badge.approved', 'Customer price') : null,
-            !s.personalised && s.marketPrice ? h('span.badge.approved', 'Local price') : null,
-            s.discounted ? h('span.badge.ok', 'Discount included') : null,
+            s.personalised ? h('span.badge.approved', t('Customer price')) : null,
+            !s.personalised && s.marketPrice ? h('span.badge.approved', t('Local price')) : null,
+            s.discounted ? h('span.badge.ok', t('Discount included')) : null,
         ].filter(Boolean);
 
         const selected = state.selectedId === o.id;
         return h(`article.card.offer${selected ? '.selected' : ''}`,
             h('div.card-body',
-                h('div.row', h('span.offer-kicker', o.productSpecification.name), h('span.spacer'), o.isBundle ? h('span.tag', 'Bundle') : null),
+                h('div.row', h('span.offer-kicker', o.productSpecification.name), h('span.spacer'), o.isBundle ? h('span.tag', t('Bundle')) : null),
                 h('h3', o.name),
                 priceBlock,
                 badges.length ? h('div.row', badges) : null,
@@ -118,7 +129,7 @@
                     renderOffers();
                     if (state.selectedId) document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
                 },
-            }, selected ? 'Hide price breakdown' : 'Price breakdown')));
+            }, selected ? t('Hide price breakdown') : t('Price breakdown'))));
     }
 
     function detailPanel() {
@@ -129,8 +140,8 @@
         const lines = prices.map((p) => {
             const changed = p.priceResolution && p.priceResolution.source !== 'CATALOGUE_RATE' && p.price;
             const kind = p.priceType === 'recurring'
-                ? `Recurring · per ${p.recurringChargePeriodLength > 1 ? `${p.recurringChargePeriodLength} ` : ''}${p.recurringChargePeriodType}${p.recurringChargePeriodLength > 1 ? 's' : ''}`
-                : p.priceType === 'oneTime' ? 'One-time' : 'Usage-based';
+                ? t('Recurring · per {0}', periodText(p.recurringChargePeriodType, p.recurringChargePeriodLength))
+                : p.priceType === 'oneTime' ? t('One-time') : t('Usage-based');
             return h('div.price-line',
                 h('div', h('div.cell-title', p.description), h('div.cell-sub', kind)),
                 h('div.amount',
@@ -139,10 +150,10 @@
                     p.priceResolution && p.priceResolution.source !== 'CATALOGUE_RATE' ? h('div.cell-sub', label('source', p.priceResolution.source)) : null));
         });
         return h('section.card',
-            h('div.card-head', h('h3', `${o.name} · price breakdown`), market ? h('span.meta', market) : null,
-                h('button.btn.small.ghost', { type: 'button', onclick: () => { state.selectedId = null; renderOffers(); } }, 'Close')),
-            h('div.card-body', prices.length ? lines : h('p.muted', 'This offering has no prices in the selected market.')),
-            h('div.card-foot.small.muted', 'Prices exclude tax. Special prices are shown against the list price.'));
+            h('div.card-head', h('h3', t('{0} · price breakdown', o.name)), market ? h('span.meta', market) : null,
+                h('button.btn.small.ghost', { type: 'button', onclick: () => { state.selectedId = null; renderOffers(); } }, t('Close'))),
+            h('div.card-body', prices.length ? lines : h('p.muted', t('This offering has no prices in the selected market.'))),
+            h('div.card-foot.small.muted', t('Prices exclude tax. Special prices are shown against the list price.')));
     }
 
     function renderOffers() {
@@ -172,11 +183,11 @@
         };
         const visible = state.offerings.filter(inCategory).filter(matchesQuery).sort(sorters[state.sort] || sorters.featured);
         const count = document.getElementById('result-count');
-        if (count) count.textContent = `${visible.length} of ${state.offerings.length} offering${state.offerings.length === 1 ? '' : 's'}`;
+        if (count) count.textContent = t('{0} of {1} offering{2}', visible.length, state.offerings.length, state.offerings.length === 1 ? '' : 's');
         clear(grid).append(...(visible.length
             ? visible.map(offerCard)
-            : [h('div.card', h('div.empty-hero', icon('search'), h('strong', 'No offerings match'), h('span', 'Try another word or category.'),
-                h('button.btn.small', { type: 'button', onclick: () => { state.query = ''; state.category = ''; renderPage(); renderOffers(); } }, 'Clear filters')))]));
+            : [h('div.card', h('div.empty-hero', icon('search'), h('strong', t('No offerings match')), h('span', t('Try another word or category.')),
+                h('button.btn.small', { type: 'button', onclick: () => { state.query = ''; state.category = ''; renderPage(); renderOffers(); } }, t('Clear filters'))))]));
         clear(detail);
         const panel = detailPanel();
         if (panel) detail.appendChild(panel);
@@ -201,13 +212,13 @@
             if (p.id === state.marketId) opt.selected = true;
             return opt;
         }));
-        const sub = h('input', { name: 'subscriber', id: 'ctx-sub', value: state.subscriberId, placeholder: 'Optional', autocomplete: 'off' });
-        const acc = h('input', { name: 'account', id: 'ctx-acc', value: state.accountId, placeholder: 'Optional', autocomplete: 'off' });
+        const sub = h('input', { name: 'subscriber', id: 'ctx-sub', value: state.subscriberId, placeholder: t('Optional'), autocomplete: 'off' });
+        const acc = h('input', { name: 'account', id: 'ctx-acc', value: state.accountId, placeholder: t('Optional'), autocomplete: 'off' });
         const ctxForm = h('form.toolbar',
-            h('div.field', h('label', { for: 'ctx-market' }, 'Market'), marketSel),
-            h('div.field', h('label', { for: 'ctx-sub' }, 'Subscriber ID'), sub),
-            h('div.field', h('label', { for: 'ctx-acc' }, 'Account ID'), acc),
-            h('button.btn.primary', { type: 'submit' }, 'Show prices'));
+            h('div.field', h('label', { for: 'ctx-market' }, t('Market')), marketSel),
+            h('div.field', h('label', { for: 'ctx-sub' }, t('Subscriber ID')), sub),
+            h('div.field', h('label', { for: 'ctx-acc' }, t('Account ID')), acc),
+            h('button.btn.primary', { type: 'submit' }, t('Show prices')));
         ctxForm.addEventListener('submit', (e) => {
             e.preventDefault();
             state.marketId = marketSel.value;
@@ -218,8 +229,8 @@
         });
 
         const chips = state.categories.length
-            ? h('div.chips', { role: 'group', 'aria-label': 'Filter by category' },
-                  [{ id: '', name: 'All offerings' }, ...state.categories].map((c) =>
+            ? h('div.chips', { role: 'group', 'aria-label': t('Filter by category') },
+                  [{ id: '', name: t('All offerings') }, ...state.categories].map((c) =>
                       h(`button.chip${state.category === c.id ? '.active' : ''}`, {
                           type: 'button',
                           'aria-pressed': String(state.category === c.id),
@@ -230,20 +241,20 @@
         clear(view).append(
             h('div.hero',
                 h('div.grow',
-                    h('h2', catalog ? catalog.name : 'Catalogue'),
+                    h('h2', catalog ? catalog.name : t('Catalogue')),
                     h('div.sub.row.muted',
-                        catalog ? [statusBadge(catalog.lifecycleStatus), h('span', `Version ${catalog.version || '—'}`), h('span', '·'), h('span', `${state.offerings.length} offering${state.offerings.length === 1 ? '' : 's'}`)] : 'No catalogue is published yet.'))),
+                        catalog ? [statusBadge(catalog.lifecycleStatus), h('span', t('Version {0}', catalog.version || '—')), h('span', '·'), h('span', t('{0} offering{1}', state.offerings.length, state.offerings.length === 1 ? '' : 's'))] : t('No catalogue is published yet.')))),
             h('section.card', h('div.card-body.stack.tight', ctxForm, chips)),
             (() => {
-                const search = filterBox('Search offerings', (q) => { state.query = q; renderOffers(); }, { id: 'offer-search', value: state.query });
-                const sort = h('select', { 'aria-label': 'Sort offerings' },
-                    [['featured', 'Featured'], ['price-asc', 'Price: low to high'], ['price-desc', 'Price: high to low'], ['name', 'Name']].map(([v, t]) => {
-                        const o = h('option', { value: v }, t);
+                const search = filterBox(t('Search offerings'), (q) => { state.query = q; renderOffers(); }, { id: 'offer-search', value: state.query });
+                const sort = h('select', { 'aria-label': t('Sort offerings') },
+                    [['featured', t('Featured')], ['price-asc', t('Price: low to high')], ['price-desc', t('Price: high to low')], ['name', t('Name')]].map(([v, text]) => {
+                        const o = h('option', { value: v }, text);
                         if (v === state.sort) o.selected = true;
                         return o;
                     }));
                 sort.addEventListener('change', () => { state.sort = sort.value; store.set('viewer.sort', sort.value); renderOffers(); });
-                return h('div.view-tools', search, h('label.check', { for: 'sort-select' }, 'Sort'), (sort.id = 'sort-select', sort), h('span.count', { id: 'result-count', 'aria-live': 'polite' }));
+                return h('div.view-tools', search, h('label.check', { for: 'sort-select' }, t('Sort')), (sort.id = 'sort-select', sort), h('span.count', { id: 'result-count', 'aria-live': 'polite' }));
             })(),
             h('div.offer-grid', { id: 'offers', 'aria-live': 'polite' }),
             h('div', { id: 'detail' }));
@@ -267,16 +278,16 @@
             renderPage();
             await refreshPrices();
         } catch (err) {
-            clear(view).append(h('div.callout.danger', h('div', h('strong', 'The catalogue could not be loaded. '), errorText(err))));
+            clear(view).append(h('div.callout.danger', h('div', h('strong', t('The catalogue could not be loaded. ')), errorText(err))));
         }
     }
 
     // Top bar tools and shortcuts
-    const keysBtn = h('button.btn.ghost.icon-only', { type: 'button', title: 'Keyboard shortcuts (?)', 'aria-label': 'Keyboard shortcuts' }, icon('keyboard'));
+    const keysBtn = h('button.btn.ghost.icon-only', { type: 'button', title: t('Keyboard shortcuts (?)'), 'aria-label': t('Keyboard shortcuts') }, icon('keyboard'));
     keysBtn.addEventListener('click', showShortcuts);
-    document.getElementById('topbar-tools').append(themeButton(), keysBtn);
-    shortcut('/', 'Search offerings', () => { const i = document.getElementById('offer-search'); if (i) i.focus(); });
-    shortcut('escape', 'Close the price breakdown', () => { if (state.selectedId) { state.selectedId = null; renderOffers(); } }, 'Esc');
+    document.getElementById('topbar-tools').append(languageSwitch(), themeButton(), keysBtn);
+    shortcut('/', t('Search offerings'), () => { const i = document.getElementById('offer-search'); if (i) i.focus(); });
+    shortcut('escape', t('Close the price breakdown'), () => { if (state.selectedId) { state.selectedId = null; renderOffers(); } }, t('Esc'));
 
     renderSessionBar().then((ok) => { if (ok !== false) start(); });
 })();

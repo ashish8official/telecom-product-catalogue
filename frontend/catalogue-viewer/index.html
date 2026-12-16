@@ -6,6 +6,8 @@
     <title>Product Catalogue</title>
     <link rel="stylesheet" href="/assets/ui.css">
     <!-- Loaded in <head> so the saved theme applies before the first paint. -->
+    <!-- Hindi dictionary first: lib.js reads it to translate the interface. -->
+    <script src="/assets/i18n-hi.js"></script>
     <script src="/assets/lib.js"></script>
 </head>
 <body>
@@ -13,15 +15,15 @@
         <div class="brand">
             <div class="brand-mark" aria-hidden="true">PC</div>
             <div class="brand-text">
-                <h1>Product Catalogue</h1>
-                <div class="small muted">Plans and pricing</div>
+                <h1 data-i18n>Product Catalogue</h1>
+                <div class="small muted" data-i18n>Plans and pricing</div>
             </div>
         </div>
         <div class="spacer"></div>
         <div class="topbar-actions">
             <div id="topbar-tools" class="row"></div>
             <div id="session-bar"></div>
-            <a class="btn ghost" href="/admin/">Administration</a>
+            <a class="btn ghost" href="/admin/" data-i18n>Administration</a>
         </div>
     </header>
     <main id="view" class="viewer-main"></main>

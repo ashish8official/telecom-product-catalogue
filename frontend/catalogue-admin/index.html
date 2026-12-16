@@ -6,6 +6,8 @@
     <title>Catalogue Admin</title>
     <link rel="stylesheet" href="/assets/ui.css">
     <!-- Loaded in <head> so the saved theme applies before the first paint. -->
+    <!-- Hindi dictionary first: lib.js reads it to translate the interface. -->
+    <script src="/assets/i18n-hi.js"></script>
     <script src="/assets/lib.js"></script>
 </head>
 <body>
@@ -13,31 +15,31 @@
         <div class="brand">
             <div class="brand-mark" aria-hidden="true">PC</div>
             <div class="brand-text">
-                <h1>Product Catalogue</h1>
-                <div class="small muted">Administration</div>
+                <h1 data-i18n>Product Catalogue</h1>
+                <div class="small muted" data-i18n>Administration</div>
             </div>
         </div>
         <div class="spacer"></div>
         <div class="topbar-actions">
             <div id="topbar-tools" class="row"></div>
             <div id="session-bar"></div>
-            <a class="btn ghost" href="/viewer/" target="_blank" rel="noopener">Open catalogue viewer</a>
+            <a class="btn ghost" href="/viewer/" target="_blank" rel="noopener" data-i18n>Open catalogue viewer</a>
         </div>
     </header>
     <div class="shell">
-        <nav class="sidenav" id="nav" aria-label="Sections">
-            <a href="#/" data-route="overview">Overview</a>
-            <div class="group">Catalogue</div>
-            <a href="#/catalogues" data-route="catalogues">Catalogues</a>
-            <a href="#/simulator" data-route="simulator">Price simulator</a>
-            <div class="group">Reference data</div>
-            <a href="#/specifications" data-route="specifications">Products &amp; charges</a>
-            <a href="#/markets" data-route="markets">Markets</a>
-            <a href="#/policies" data-route="policies">Eligibility rules</a>
-            <a href="#/finance" data-route="finance">Tax &amp; accounting</a>
-            <a href="#/categories" data-route="categories">Categories</a>
-            <div class="group" data-needs="audit.read" hidden>Governance</div>
-            <a href="#/activity" data-route="activity" data-needs="audit.read" hidden>Activity</a>
+        <nav class="sidenav" id="nav" aria-label="Sections" data-i18n-label>
+            <a href="#/" data-route="overview" data-i18n>Overview</a>
+            <div class="group" data-i18n>Catalogue</div>
+            <a href="#/catalogues" data-route="catalogues" data-i18n>Catalogues</a>
+            <a href="#/simulator" data-route="simulator" data-i18n>Price simulator</a>
+            <div class="group" data-i18n>Reference data</div>
+            <a href="#/specifications" data-route="specifications" data-i18n>Products &amp; charges</a>
+            <a href="#/markets" data-route="markets" data-i18n>Markets</a>
+            <a href="#/policies" data-route="policies" data-i18n>Eligibility rules</a>
+            <a href="#/finance" data-route="finance" data-i18n>Tax &amp; accounting</a>
+            <a href="#/categories" data-route="categories" data-i18n>Categories</a>
+            <div class="group" data-needs="audit.read" hidden data-i18n>Governance</div>
+            <a href="#/activity" data-route="activity" data-needs="audit.read" hidden data-i18n>Activity</a>
         </nav>
         <main id="view" tabindex="-1"></main>
     </div>
