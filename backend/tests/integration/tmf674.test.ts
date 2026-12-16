@@ -22,7 +22,9 @@ describe('TMF674 geographicSite', () => {
             code: 'BR',
             name: 'Bihar & Jharkhand',
             status: 'active',
-            siteRelationship: [{ id: INDIA.markets.CAT_C, href: expect.stringContaining(INDIA.markets.CAT_C), relationshipType: 'isPartOf', '@type': 'SiteRelationship' }],
+            siteRelationship: [
+                { id: INDIA.markets.CAT_C, href: expect.stringContaining(INDIA.markets.CAT_C), relationshipType: 'isPartOf', '@type': 'SiteRelationship' },
+            ],
         });
     });
 
@@ -36,7 +38,13 @@ describe('TMF674 geographicSite', () => {
         expect(cat.body.map((s: any) => s.code)).toEqual(['AS', 'BR', 'HP', 'JK', 'NE', 'OR']);
         const byName = await india.get(`${SITES}?name=pradesh`);
         // Tree order: Category A, then B, then C circles.
-        expect(byName.body.map((s: any) => s.name)).toEqual(['Andhra Pradesh', 'Madhya Pradesh', 'Uttar Pradesh (East)', 'Uttar Pradesh (West)', 'Himachal Pradesh']);
+        expect(byName.body.map((s: any) => s.name)).toEqual([
+            'Andhra Pradesh',
+            'Madhya Pradesh',
+            'Uttar Pradesh (East)',
+            'Uttar Pradesh (West)',
+            'Himachal Pradesh',
+        ]);
         const page = await india.get(`${SITES}?limit=5`);
         expect(page.status).toBe(206);
         expect(page.body).toHaveLength(5);

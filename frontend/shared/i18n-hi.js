@@ -89,11 +89,16 @@
         'Change tenant or API key': 'टेनेंट या API कुंजी बदलें',
         'Connection: {0}': 'कनेक्शन: {0}',
         'Paste your API key': 'अपनी API कुंजी चिपकाएँ',
-        'This server requires an API key. The key decides which tenant you see and whether you can make changes.': 'इस सर्वर के लिए API कुंजी आवश्यक है। कुंजी से तय होता है कि आप कौन-सा टेनेंट देखेंगे और क्या आप बदलाव कर सकते हैं।',
+        'This server requires an API key. The key decides which tenant you see and whether you can make changes.':
+            'इस सर्वर के लिए API कुंजी आवश्यक है। कुंजी से तय होता है कि आप कौन-सा टेनेंट देखेंगे और क्या आप बदलाव कर सकते हैं।',
         'API key': 'API कुंजी',
         'Other tenant (enter UUID)…': 'अन्य टेनेंट (UUID दर्ज करें)…',
         'Tenant UUID': 'टेनेंट UUID',
-        'This server runs in development mode without API keys, so you choose the tenant here. Configure API_KEYS on the server before sharing it.': 'यह सर्वर बिना API कुंजियों के डेवलपमेंट मोड में चल रहा है, इसलिए टेनेंट यहाँ चुनें। इसे साझा करने से पहले सर्वर पर API_KEYS सेट करें।',
+        'This server runs in development mode without API keys, so you choose the tenant here. Configure API_KEYS on the server before sharing it.':
+            'यह सर्वर बिना API कुंजियों के डेवलपमेंट मोड में चल रहा है, इसलिए टेनेंट यहाँ चुनें। इसे साझा करने से पहले सर्वर पर API_KEYS सेट करें।',
+        'This is a public read-only demo. Choose one of the demo operators; you can look at everything and run quotes, but not make changes.':
+            'यह एक सार्वजनिक, केवल-पढ़ने वाला डेमो है। कोई डेमो ऑपरेटर चुनें; आप सब कुछ देख सकते हैं और कोटेशन चला सकते हैं, पर बदलाव नहीं कर सकते।',
+        'API docs': 'API दस्तावेज़',
         Tenant: 'टेनेंट',
         Connection: 'कनेक्शन',
         'Sign out': 'साइन आउट',
@@ -103,20 +108,25 @@
         'That API key was not accepted.': 'यह API कुंजी स्वीकार नहीं की गई।',
 
         // ---- sign-in
-        'Your account has no access to the catalogue yet. Ask an operator admin to give you a role.': 'आपके खाते को अभी कैटलॉग तक पहुँच नहीं है। किसी ऑपरेटर व्यवस्थापक से भूमिका देने को कहें।',
+        'Your account has no access to the catalogue yet. Ask an operator admin to give you a role.':
+            'आपके खाते को अभी कैटलॉग तक पहुँच नहीं है। किसी ऑपरेटर व्यवस्थापक से भूमिका देने को कहें।',
         'Your access has been disabled. Contact an operator admin.': 'आपकी पहुँच बंद कर दी गई है। किसी ऑपरेटर व्यवस्थापक से संपर्क करें।',
-        'Your account has no email address, so it cannot be matched to a role. Contact your IT team.': 'आपके खाते में ईमेल पता नहीं है, इसलिए इसे किसी भूमिका से नहीं जोड़ा जा सकता। अपनी IT टीम से संपर्क करें।',
+        'Your account has no email address, so it cannot be matched to a role. Contact your IT team.':
+            'आपके खाते में ईमेल पता नहीं है, इसलिए इसे किसी भूमिका से नहीं जोड़ा जा सकता। अपनी IT टीम से संपर्क करें।',
         'Sign-in was cancelled.': 'साइन इन रद्द कर दिया गया।',
         'Your session has ended. Please sign in again.': 'आपका सत्र समाप्त हो गया है। कृपया फिर से साइन इन करें।',
         'Sign-in could not be verified. Please try again.': 'साइन इन सत्यापित नहीं हो सका। कृपया फिर से प्रयास करें।',
-        'The sign-in service reported a problem. Please try again, or contact your IT team.': 'साइन-इन सेवा में समस्या आई। कृपया फिर से प्रयास करें या अपनी IT टीम से संपर्क करें।',
+        'The sign-in service reported a problem. Please try again, or contact your IT team.':
+            'साइन-इन सेवा में समस्या आई। कृपया फिर से प्रयास करें या अपनी IT टीम से संपर्क करें।',
         'Product Catalogue': 'उत्पाद कैटलॉग',
         'Sign in to continue': 'जारी रखने के लिए साइन इन करें',
         'Sign in with {0}': '{0} से साइन इन करें',
         Microsoft: 'Microsoft',
         'Use your work account. Access is managed by your operator admin.': 'अपने कार्य खाते का उपयोग करें। पहुँच आपके ऑपरेटर व्यवस्थापक द्वारा प्रबंधित की जाती है।',
-        'Development mode: choose a demo person. Each has different roles, so the console shows what they may do. A real deployment signs in with Microsoft Entra ID.': 'डेवलपमेंट मोड: कोई डेमो व्यक्ति चुनें। हर व्यक्ति की भूमिकाएँ अलग हैं, इसलिए कंसोल वही दिखाता है जो वे कर सकते हैं। वास्तविक परिनियोजन में Microsoft Entra ID से साइन इन होता है।',
-        'No demo people found. Load them with: npm run db:seed -- --file 018_demo_users.sql': 'कोई डेमो व्यक्ति नहीं मिला। इन्हें लोड करें: npm run db:seed -- --file 018_demo_users.sql',
+        'Development mode: choose a demo person. Each has different roles, so the console shows what they may do. A real deployment signs in with Microsoft Entra ID.':
+            'डेवलपमेंट मोड: कोई डेमो व्यक्ति चुनें। हर व्यक्ति की भूमिकाएँ अलग हैं, इसलिए कंसोल वही दिखाता है जो वे कर सकते हैं। वास्तविक परिनियोजन में Microsoft Entra ID से साइन इन होता है।',
+        'No demo people found. Load them with: npm run db:seed -- --file 018_demo_users.sql':
+            'कोई डेमो व्यक्ति नहीं मिला। इन्हें लोड करें: npm run db:seed -- --file 018_demo_users.sql',
         'Sign-in failed for this person': 'इस व्यक्ति के लिए साइन इन विफल रहा',
         'The server is not reachable.': 'सर्वर तक पहुँच नहीं हो पा रही है।',
         'Your account and operator': 'आपका खाता और ऑपरेटर',
@@ -149,11 +159,13 @@
         'Changes saved': 'बदलाव सहेजे गए',
         'Please enter valid JSON.': 'कृपया मान्य JSON दर्ज करें।',
         Edit: 'संपादित करें',
-        'This cannot be undone. If anything still uses it, the delete is refused and nothing changes.': 'इसे पूर्ववत नहीं किया जा सकता। अगर कुछ अभी भी इसका उपयोग करता है, तो हटाना अस्वीकार हो जाएगा और कुछ नहीं बदलेगा।',
+        'This cannot be undone. If anything still uses it, the delete is refused and nothing changes.':
+            'इसे पूर्ववत नहीं किया जा सकता। अगर कुछ अभी भी इसका उपयोग करता है, तो हटाना अस्वीकार हो जाएगा और कुछ नहीं बदलेगा।',
         '{0} deleted': '{0} हटाया गया',
         'Delete {0}?': '{0} हटाएँ?',
         Delete: 'हटाएँ',
-        'This version is {0}, so its content can no longer be changed. To make changes, create a new version from it.': 'यह संस्करण {0} है, इसलिए इसकी सामग्री अब नहीं बदली जा सकती। बदलाव करने के लिए इससे नया संस्करण बनाएँ।',
+        'This version is {0}, so its content can no longer be changed. To make changes, create a new version from it.':
+            'यह संस्करण {0} है, इसलिए इसकी सामग्री अब नहीं बदली जा सकती। बदलाव करने के लिए इससे नया संस्करण बनाएँ।',
         Breadcrumb: 'नेविगेशन पथ',
 
         // ---- change history
@@ -214,7 +226,8 @@
         Clear: 'साफ़ करें',
         'No changes match these filters.': 'इन फ़िल्टरों से कोई बदलाव मेल नहीं खाता।',
         Activity: 'गतिविधि',
-        "Every change to this operator's catalogue: who made it, when, and what changed. The log cannot be edited or deleted.": 'इस ऑपरेटर के कैटलॉग का हर बदलाव: किसने किया, कब किया और क्या बदला। यह लॉग संपादित या हटाया नहीं जा सकता।',
+        "Every change to this operator's catalogue: who made it, when, and what changed. The log cannot be edited or deleted.":
+            'इस ऑपरेटर के कैटलॉग का हर बदलाव: किसने किया, कब किया और क्या बदला। यह लॉग संपादित या हटाया नहीं जा सकता।',
         Filter: 'फ़िल्टर',
         Changes: 'बदलाव',
         'Newest first': 'सबसे नया पहले',
@@ -240,18 +253,22 @@
         'Create catalogue': 'कैटलॉग बनाएँ',
         'Catalogue created': 'कैटलॉग बनाया गया',
         Catalogues: 'कैटलॉग',
-        'Each change is prepared in a draft version, approved, then released. Released versions cannot be edited.': 'हर बदलाव पहले ड्राफ़्ट संस्करण में तैयार होता है, फिर स्वीकृत और फिर जारी किया जाता है। जारी संस्करण संपादित नहीं किए जा सकते।',
+        'Each change is prepared in a draft version, approved, then released. Released versions cannot be edited.':
+            'हर बदलाव पहले ड्राफ़्ट संस्करण में तैयार होता है, फिर स्वीकृत और फिर जारी किया जाता है। जारी संस्करण संपादित नहीं किए जा सकते।',
         'No catalogues yet. Create the first one below.': 'अभी कोई कैटलॉग नहीं। पहला कैटलॉग नीचे बनाएँ।',
         'No catalogues yet.': 'अभी कोई कैटलॉग नहीं।',
         'New catalogue': 'नया कैटलॉग',
         Approve: 'स्वीकृत करें',
-        'Approving freezes this version so it can be reviewed and released. It can no longer be edited.': 'स्वीकृत करने पर यह संस्करण स्थिर हो जाता है ताकि इसकी समीक्षा करके इसे जारी किया जा सके। इसके बाद इसे संपादित नहीं किया जा सकता।',
+        'Approving freezes this version so it can be reviewed and released. It can no longer be edited.':
+            'स्वीकृत करने पर यह संस्करण स्थिर हो जाता है ताकि इसकी समीक्षा करके इसे जारी किया जा सके। इसके बाद इसे संपादित नहीं किया जा सकता।',
         'Version approved': 'संस्करण स्वीकृत हुआ',
         Release: 'जारी करें',
-        'Releasing publishes this version to every connected system. It replaces the version currently published.': 'जारी करने पर यह संस्करण हर जुड़े हुए सिस्टम में प्रकाशित हो जाता है और अभी प्रकाशित संस्करण की जगह लेता है।',
+        'Releasing publishes this version to every connected system. It replaces the version currently published.':
+            'जारी करने पर यह संस्करण हर जुड़े हुए सिस्टम में प्रकाशित हो जाता है और अभी प्रकाशित संस्करण की जगह लेता है।',
         'Version released': 'संस्करण जारी हुआ',
         Retire: 'सेवानिवृत्त करें',
-        'Retiring withdraws this version permanently. This cannot be undone.': 'सेवानिवृत्त करने पर यह संस्करण स्थायी रूप से वापस ले लिया जाता है। इसे पूर्ववत नहीं किया जा सकता।',
+        'Retiring withdraws this version permanently. This cannot be undone.':
+            'सेवानिवृत्त करने पर यह संस्करण स्थायी रूप से वापस ले लिया जाता है। इसे पूर्ववत नहीं किया जा सकता।',
         'Version retired': 'संस्करण सेवानिवृत्त हुआ',
         'This deletes the draft and all {0} of its offerings. This cannot be undone.': 'इससे ड्राफ़्ट और उसकी सभी {0} ऑफ़रिंग हट जाएँगी। इसे पूर्ववत नहीं किया जा सकता।',
         'Draft deleted': 'ड्राफ़्ट हटाया गया',
@@ -272,7 +289,8 @@
         'Effective {0}{1}': 'लागू: {0}{1}',
         'on release': 'जारी होने पर',
         ' until {0}': ' से {0} तक',
-        'Before approval, every offering needs at least one charge, and every charge needs a price in at least one market.': 'स्वीकृति से पहले हर ऑफ़रिंग में कम से कम एक शुल्क होना चाहिए और हर शुल्क का कम से कम एक बाज़ार में मूल्य होना चाहिए।',
+        'Before approval, every offering needs at least one charge, and every charge needs a price in at least one market.':
+            'स्वीकृति से पहले हर ऑफ़रिंग में कम से कम एक शुल्क होना चाहिए और हर शुल्क का कम से कम एक बाज़ार में मूल्य होना चाहिए।',
         '{0} total': 'कुल {0}',
         'On this page': 'इस पेज पर',
         'Find a market': 'बाज़ार खोजें',
@@ -314,7 +332,8 @@
         View: 'देखें',
         None: 'कोई नहीं',
         'the {0} price': '{0} का मूल्य',
-        'No prices yet. A market without its own price uses the price of the market it belongs to.': 'अभी कोई मूल्य नहीं। जिस बाज़ार का अपना मूल्य नहीं है, वह अपने मूल बाज़ार का मूल्य उपयोग करता है।',
+        'No prices yet. A market without its own price uses the price of the market it belongs to.':
+            'अभी कोई मूल्य नहीं। जिस बाज़ार का अपना मूल्य नहीं है, वह अपने मूल बाज़ार का मूल्य उपयोग करता है।',
         Amount: 'राशि',
         Currency: 'मुद्रा',
         'Market default': 'बाज़ार की डिफ़ॉल्ट',
@@ -381,7 +400,8 @@
         'Special price added': 'विशेष मूल्य जोड़ा गया',
         'New special price': 'नया विशेष मूल्य',
         'Special prices · {0} in {1}': 'विशेष मूल्य · {1} में {0}',
-        'The list price of {0} stays unchanged. A subscriber price wins over an account price, which wins over a market price.': '{0} का सूची मूल्य नहीं बदलता। सब्सक्राइबर मूल्य को खाता मूल्य पर और खाता मूल्य को बाज़ार मूल्य पर प्राथमिकता मिलती है।',
+        'The list price of {0} stays unchanged. A subscriber price wins over an account price, which wins over a market price.':
+            '{0} का सूची मूल्य नहीं बदलता। सब्सक्राइबर मूल्य को खाता मूल्य पर और खाता मूल्य को बाज़ार मूल्य पर प्राथमिकता मिलती है।',
 
         // ---- price simulator
         'Subscriber ID': 'सब्सक्राइबर ID',
@@ -391,7 +411,8 @@
         'Calculate price': 'मूल्य की गणना करें',
         'Customer attributes must be valid JSON.': 'ग्राहक विशेषताएँ मान्य JSON होनी चाहिए।',
         'Price simulator': 'मूल्य सिम्युलेटर',
-        'See exactly what a customer would pay, and why: availability, eligibility, charges, special prices, tax and accounting.': 'देखें कि ग्राहक ठीक कितना भुगतान करेगा और क्यों: उपलब्धता, पात्रता, शुल्क, विशेष मूल्य, कर और लेखा।',
+        'See exactly what a customer would pay, and why: availability, eligibility, charges, special prices, tax and accounting.':
+            'देखें कि ग्राहक ठीक कितना भुगतान करेगा और क्यों: उपलब्धता, पात्रता, शुल्क, विशेष मूल्य, कर और लेखा।',
         'Customer and offering': 'ग्राहक और ऑफ़रिंग',
         'it is not sold in {0}': 'यह {0} में नहीं बिकता',
         'the customer does not meet the eligibility rules': 'ग्राहक पात्रता नियमों को पूरा नहीं करता',
@@ -426,10 +447,12 @@
         'Charge saved': 'शुल्क सहेजा गया',
         'Settings (JSON)': 'सेटिंग (JSON)',
         'Charges and prices are set on offerings, not on products. ': 'शुल्क और मूल्य ऑफ़रिंग पर तय होते हैं, उत्पादों पर नहीं। ',
-        'To sell a product: open a draft version, add an offering for the product, then add its charges and set a price per market. ': 'उत्पाद बेचने के लिए: ड्राफ़्ट संस्करण खोलें, उत्पाद के लिए ऑफ़रिंग जोड़ें, फिर उसके शुल्क जोड़ें और हर बाज़ार के लिए मूल्य तय करें। ',
+        'To sell a product: open a draft version, add an offering for the product, then add its charges and set a price per market. ':
+            'उत्पाद बेचने के लिए: ड्राफ़्ट संस्करण खोलें, उत्पाद के लिए ऑफ़रिंग जोड़ें, फिर उसके शुल्क जोड़ें और हर बाज़ार के लिए मूल्य तय करें। ',
         'Open draft: ': 'खुला ड्राफ़्ट: ',
         'Create a draft version first.': 'पहले ड्राफ़्ट संस्करण बनाएँ।',
-        'Shared building blocks for offerings. Once a released version uses one, its definition is locked.': 'ऑफ़रिंग के लिए साझा घटक। किसी जारी संस्करण में उपयोग होने के बाद इसकी परिभाषा लॉक हो जाती है।',
+        'Shared building blocks for offerings. Once a released version uses one, its definition is locked.':
+            'ऑफ़रिंग के लिए साझा घटक। किसी जारी संस्करण में उपयोग होने के बाद इसकी परिभाषा लॉक हो जाती है।',
         'Available from': 'उपलब्ध होने की तिथि',
         'Reference code': 'संदर्भ कोड',
         'Add product': 'उत्पाद जोड़ें',
@@ -454,7 +477,8 @@
         Expand: 'खोलें',
         Collapse: 'बंद करें',
         'Grouping only': 'केवल समूह',
-        'Markets can be nested to any depth. A market without its own price, special price or tax uses the one from the market it belongs to.': 'बाज़ारों को किसी भी गहराई तक एक-दूसरे के भीतर रखा जा सकता है। जिस बाज़ार का अपना मूल्य, विशेष मूल्य या कर नहीं है, वह अपने मूल बाज़ार का उपयोग करता है।',
+        'Markets can be nested to any depth. A market without its own price, special price or tax uses the one from the market it belongs to.':
+            'बाज़ारों को किसी भी गहराई तक एक-दूसरे के भीतर रखा जा सकता है। जिस बाज़ार का अपना मूल्य, विशेष मूल्य या कर नहीं है, वह अपने मूल बाज़ार का उपयोग करता है।',
         'Market structure': 'बाज़ार संरचना',
         'No markets yet.': 'अभी कोई बाज़ार नहीं।',
         '{0} markets': '{0} बाज़ार',
@@ -473,7 +497,8 @@
         'Edit rule': 'नियम संपादित करें',
         'Condition (JSON)': 'शर्त (JSON)',
         'Rule saved': 'नियम सहेजा गया',
-        'Rules decide who can buy an offering. Each rule follows a template that defines which customer attributes it may check.': 'नियम तय करते हैं कि ऑफ़रिंग कौन खरीद सकता है। हर नियम एक टेम्पलेट पर आधारित होता है, जो बताता है कि वह ग्राहक की कौन-सी विशेषताएँ जाँच सकता है।',
+        'Rules decide who can buy an offering. Each rule follows a template that defines which customer attributes it may check.':
+            'नियम तय करते हैं कि ऑफ़रिंग कौन खरीद सकता है। हर नियम एक टेम्पलेट पर आधारित होता है, जो बताता है कि वह ग्राहक की कौन-सी विशेषताएँ जाँच सकता है।',
         Templates: 'टेम्पलेट',
         Template: 'टेम्पलेट',
         'Version {0}': 'संस्करण {0}',
@@ -500,13 +525,16 @@
         'Account code': 'खाता कोड',
         'GL account saved': 'जीएल खाता सहेजा गया',
         'Tax & accounting': 'कर और लेखा',
-        'A tax set on a market also applies to every market within it. A tax without a market applies everywhere.': 'किसी बाज़ार पर लगाया गया कर उसके भीतर के हर बाज़ार पर भी लागू होता है। बिना बाज़ार वाला कर हर जगह लागू होता है।',
+        'A tax set on a market also applies to every market within it. A tax without a market applies everywhere.':
+            'किसी बाज़ार पर लगाया गया कर उसके भीतर के हर बाज़ार पर भी लागू होता है। बिना बाज़ार वाला कर हर जगह लागू होता है।',
         Rate: 'दर',
-        'The tax is removed from every charge that uses it. This cannot be undone.': 'यह कर उन सभी शुल्कों से हट जाएगा जो इसका उपयोग करते हैं। इसे पूर्ववत नहीं किया जा सकता।',
+        'The tax is removed from every charge that uses it. This cannot be undone.':
+            'यह कर उन सभी शुल्कों से हट जाएगा जो इसका उपयोग करते हैं। इसे पूर्ववत नहीं किया जा सकता।',
         'Add tax': 'कर जोड़ें',
         'Tax created': 'कर बनाया गया',
         'New tax': 'नया कर',
-        'The account is unlinked from every charge that uses it. This cannot be undone.': 'यह खाता उन सभी शुल्कों से अलग हो जाएगा जो इसका उपयोग करते हैं। इसे पूर्ववत नहीं किया जा सकता।',
+        'The account is unlinked from every charge that uses it. This cannot be undone.':
+            'यह खाता उन सभी शुल्कों से अलग हो जाएगा जो इसका उपयोग करते हैं। इसे पूर्ववत नहीं किया जा सकता।',
         'Add account': 'खाता जोड़ें',
         'GL account created': 'जीएल खाता बनाया गया',
         'New GL account': 'नया जीएल खाता',
@@ -520,8 +548,10 @@
 
         // ---- categories
         'Category saved': 'श्रेणी सहेजी गई',
-        'Categories only organise how offerings are displayed. They never change price, availability or eligibility.': 'श्रेणियाँ केवल यह व्यवस्थित करती हैं कि ऑफ़रिंग कैसे दिखें। वे मूल्य, उपलब्धता या पात्रता कभी नहीं बदलतीं।',
-        'Offerings in this category are kept; they are only removed from it. A category that still contains other categories cannot be deleted.': 'इस श्रेणी की ऑफ़रिंग बनी रहेंगी; वे केवल इस श्रेणी से हटेंगी। जिस श्रेणी में अभी भी दूसरी श्रेणियाँ हैं, उसे हटाया नहीं जा सकता।',
+        'Categories only organise how offerings are displayed. They never change price, availability or eligibility.':
+            'श्रेणियाँ केवल यह व्यवस्थित करती हैं कि ऑफ़रिंग कैसे दिखें। वे मूल्य, उपलब्धता या पात्रता कभी नहीं बदलतीं।',
+        'Offerings in this category are kept; they are only removed from it. A category that still contains other categories cannot be deleted.':
+            'इस श्रेणी की ऑफ़रिंग बनी रहेंगी; वे केवल इस श्रेणी से हटेंगी। जिस श्रेणी में अभी भी दूसरी श्रेणियाँ हैं, उसे हटाया नहीं जा सकता।',
         'Category created': 'श्रेणी बनाई गई',
         'New category': 'नई श्रेणी',
 
@@ -682,19 +712,38 @@
     const st = (v) => STATUS[v] || v;
     const patterns = [
         [/^You do not have permission to (.+) in this operator$/, (_, p) => `इस ऑपरेटर में आपको ${PERMISSIONS[p] || p} की अनुमति नहीं है`],
-        [/^You changed version (.+), so someone else must (approve|release) it$/, (_, v, s) => `आपने संस्करण ${v} बदला है, इसलिए इसे किसी और को ${STEP[s]} करना होगा`],
-        [/^Catalogue version (.+) is (\w+); only DRAFT versions can be edited(?:\. Create a new version instead\.)?$/, (_, v, s) => `कैटलॉग संस्करण ${v} ${st(s)} है; केवल ड्राफ़्ट संस्करण संपादित किए जा सकते हैं। इसकी जगह नया संस्करण बनाएँ।`],
+        [
+            /^You changed version (.+), so someone else must (approve|release) it$/,
+            (_, v, s) => `आपने संस्करण ${v} बदला है, इसलिए इसे किसी और को ${STEP[s]} करना होगा`,
+        ],
+        [
+            /^Catalogue version (.+) is (\w+); only DRAFT versions can be edited(?:\. Create a new version instead\.)?$/,
+            (_, v, s) => `कैटलॉग संस्करण ${v} ${st(s)} है; केवल ड्राफ़्ट संस्करण संपादित किए जा सकते हैं। इसकी जगह नया संस्करण बनाएँ।`,
+        ],
         [/^Catalogue version (.+) is not ready to be (\w+)$/, (_, v, s) => `कैटलॉग संस्करण ${v} अभी ${st(s)} होने के लिए तैयार नहीं है`],
         [/^A (\w+) catalogue version cannot move to (\w+)$/, (_, a, b) => `${st(a)} कैटलॉग संस्करण को ${st(b)} नहीं किया जा सकता`],
-        [/^A (\w+) catalogue version is part of the commercial record and cannot be deleted$/, (_, a) => `${st(a)} कैटलॉग संस्करण व्यावसायिक रिकॉर्ड का हिस्सा है और हटाया नहीं जा सकता`],
-        [/^Market (.+) is not a pricing market; set a rate on one of its pricing markets instead$/, 'बाज़ार $1 मूल्य वाला बाज़ार नहीं है; इसके भीतर के किसी मूल्य वाले बाज़ार पर मूल्य तय करें'],
+        [
+            /^A (\w+) catalogue version is part of the commercial record and cannot be deleted$/,
+            (_, a) => `${st(a)} कैटलॉग संस्करण व्यावसायिक रिकॉर्ड का हिस्सा है और हटाया नहीं जा सकता`,
+        ],
+        [
+            /^Market (.+) is not a pricing market; set a rate on one of its pricing markets instead$/,
+            'बाज़ार $1 मूल्य वाला बाज़ार नहीं है; इसके भीतर के किसी मूल्य वाले बाज़ार पर मूल्य तय करें',
+        ],
         [/^Market (.+) has no default currency; currency_code is required$/, 'बाज़ार $1 की कोई डिफ़ॉल्ट मुद्रा नहीं है; मुद्रा चुनना आवश्यक है'],
         [/^Adding (.+) would create a circular dependency$/, '$1 जोड़ने से चक्रीय निर्भरता बन जाएगी'],
         [/^Policy rule validation failed: (.+)$/, 'पात्रता नियम की जाँच विफल रही: $1'],
         [/^Policy schema is not a valid JSON Schema: (.+)$/, 'पात्रता टेम्पलेट मान्य JSON Schema नहीं है: $1'],
         [/^"(.+)" is not a known IANA time zone$/, '"$1" कोई ज्ञात IANA समय क्षेत्र नहीं है'],
         // demo sign-in list: "Approver, Finance · 2 operators"
-        [/^(.+) · (\d+) operators?$/, (_, roles, n) => `${roles.split(', ').map((r) => messages[r] || r).join(', ')} · ${n} ऑपरेटर`],
+        [
+            /^(.+) · (\d+) operators?$/,
+            (_, roles, n) =>
+                `${roles
+                    .split(', ')
+                    .map((r) => messages[r] || r)
+                    .join(', ')} · ${n} ऑपरेटर`,
+        ],
         // price simulator warnings
         [/^Offering belongs to a (\w+) catalogue version; prices are provisional$/, (_, s) => `ऑफ़रिंग ${st(s)} कैटलॉग संस्करण में है; मूल्य अभी अस्थायी हैं`],
         [/^Market (.+) is not a pricing market$/, 'बाज़ार $1 मूल्य वाला बाज़ार नहीं है'],

@@ -3,7 +3,7 @@
  * Management system make most, one after another, against a running server, and fails when a
  * target is missed.
  *
- *   npm run load-test -- --url http://localhost:3004 --key <reader API key>
+ *   npm run load-test -- --url http://localhost:3000 --key <reader API key>
  *
  * Options (or environment variables):
  *   --url  LOAD_BASE_URL     server to test (never point this at production without agreement)
@@ -17,7 +17,7 @@ import autocannon from 'autocannon';
 
 function option(name: string, env: string, fallback?: string): string {
     const i = process.argv.indexOf(`--${name}`);
-    const value = i >= 0 ? process.argv[i + 1] : process.env[env] ?? fallback;
+    const value = i >= 0 ? process.argv[i + 1] : (process.env[env] ?? fallback);
     if (value === undefined) {
         console.error(`Missing --${name} (or ${env})`);
         process.exit(2);
@@ -25,7 +25,7 @@ function option(name: string, env: string, fallback?: string): string {
     return value;
 }
 
-const base = option('url', 'LOAD_BASE_URL', 'http://localhost:3004').replace(/\/+$/, '');
+const base = option('url', 'LOAD_BASE_URL', 'http://localhost:3000').replace(/\/+$/, '');
 const key = option('key', 'LOAD_API_KEY');
 const connections = Number(option('connections', 'LOAD_CONNECTIONS', '25'));
 const duration = Number(option('duration', 'LOAD_DURATION', '20'));

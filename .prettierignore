@@ -1,0 +1,19 @@
+# Code only: Markdown, YAML, HTML and SQL keep their hand-written layout (and the generated
+# configuration docs stay byte-for-byte what `npm run config:docs` writes).
+**/*.md
+**/*.yml
+**/*.yaml
+**/*.html
+**/*.sql
+**/package-lock.json
+**/node_modules
+**/dist
+release
+site
+coverage
+vercel-static
+.vercel
+docker/monitoring/grafana
+
+# Local editor tooling, not part of the project.
+.github/modernize

@@ -17,7 +17,11 @@ const cookies: Record<string, string> = {};
 const userIds: Record<string, string> = {};
 
 const as = (who: string, method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string) =>
-    (request(app) as any)[method](API + path).set('Cookie', cookies[who]).set('x-tenant-id', tenant).set('x-requested-with', 'catalogue');
+    (request(app) as any)
+        [method](API + path)
+        .set('Cookie', cookies[who])
+        .set('x-tenant-id', tenant)
+        .set('x-requested-with', 'catalogue');
 
 async function person(who: string, roles: string[]) {
     const email = `${who.toLowerCase()}.${runId}@audit.test`;
@@ -28,7 +32,11 @@ async function person(who: string, roles: string[]) {
     ]);
     userIds[who] = u.rows[0].id;
     for (const code of roles) {
-        await pool.query(`INSERT INTO user_role (tenant_id, user_id, role_id) SELECT $1, $2, id FROM role WHERE tenant_id = $1 AND code = $3`, [tenant, u.rows[0].id, code]);
+        await pool.query(`INSERT INTO user_role (tenant_id, user_id, role_id) SELECT $1, $2, id FROM role WHERE tenant_id = $1 AND code = $3`, [
+            tenant,
+            u.rows[0].id,
+            code,
+        ]);
     }
     const res = await request(app).post('/auth/dev-login').set('x-requested-with', 'catalogue').send({ email });
     cookies[who] = ((res.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('pc_session=')) || '').split(';')[0];
@@ -47,7 +55,7 @@ beforeAll(async () => {
         app = require('../../app').app;
         pool = require('../../db/pool').pool;
     });
-    delete process.env.AUTH_MODE;
+    process.env.AUTH_MODE = 'open';
     await pool.query('SELECT ensure_standard_roles($1)', [tenant]);
     await person('admin', ['operator_admin']);
     await person('pm', ['product_manager']);
@@ -59,12 +67,36 @@ beforeAll(async () => {
     await person('pricer', ['pricing_manager']);
 
     // The product manager builds a draft; the admin adds the market it is priced in.
-    ids.market = ok(await as('admin', 'post', '/markets').send({ market_code: `A${runId}`.toUpperCase().slice(0, 10), market_name: 'Audit land', market_type: 'COUNTRY', timezone: 'Asia/Kolkata', default_currency_code: 'INR', is_pricing_market: true }), 201).id;
+    ids.market = ok(
+        await as('admin', 'post', '/markets').send({
+            market_code: `A${runId}`.toUpperCase().slice(0, 10),
+            market_name: 'Audit land',
+            market_type: 'COUNTRY',
+            timezone: 'Asia/Kolkata',
+            default_currency_code: 'INR',
+            is_pricing_market: true,
+        }),
+        201
+    ).id;
     ids.spec = ok(await as('pm', 'post', '/product-specifications').send({ spec_code: 'AUDIT_SPEC', spec_name: 'Audit product' }), 201).id;
-    ids.charge = ok(await as('pm', 'post', '/charge-specifications').send({ charge_code: 'AUDIT_RC', charge_name: 'Audit rental', charge_priority: 10, charge_type: 'RECURRING', charge_period: 'MONTH', calculation_type: 'FLAT', stacking_rule: 'ADDITIVE' }), 201).id;
+    ids.charge = ok(
+        await as('pm', 'post', '/charge-specifications').send({
+            charge_code: 'AUDIT_RC',
+            charge_name: 'Audit rental',
+            charge_priority: 10,
+            charge_type: 'RECURRING',
+            charge_period: 'MONTH',
+            calculation_type: 'FLAT',
+            stacking_rule: 'ADDITIVE',
+        }),
+        201
+    ).id;
     ids.catalogue = ok(await as('pm', 'post', '/catalogues').send({ name: 'Audit catalogue' }), 201).id;
     ids.version = ok(await as('pm', 'post', '/versions').send({ catalogue_id: ids.catalogue, version: 'v1' }), 201).id;
-    ids.offering = ok(await as('pm', 'post', '/offerings').send({ catalogue_version_id: ids.version, product_specification_id: ids.spec, offering_name: 'Audit plan' }), 201).id;
+    ids.offering = ok(
+        await as('pm', 'post', '/offerings').send({ catalogue_version_id: ids.version, product_specification_id: ids.spec, offering_name: 'Audit plan' }),
+        201
+    ).id;
     ok(await as('pm', 'post', `/offerings/${ids.offering}/charges`).send({ charge_spec_id: ids.charge }), 201);
     ok(await as('pricerReleaser', 'put', `/offerings/${ids.offering}/rates`).send({ charge_spec_id: ids.charge, market_id: ids.market, amount: '199.00' }));
     ok(await as('pmApprover', 'patch', `/offerings/${ids.offering}`).send({ offering_name: 'Audit plan plus' }));
@@ -95,7 +127,7 @@ describe('audit trail', () => {
         expect(specs).toEqual([expect.objectContaining({ action: 'productSpec.create', catalogue_version_id: null, actor_label: `pm.${runId}@audit.test` })]);
     });
 
-    it('shows an offering\'s whole history, including its prices', async () => {
+    it("shows an offering's whole history, including its prices", async () => {
         const actions = ok(await as('viewer', 'get', `/audit?offeringId=${ids.offering}`)).items.map((e: any) => e.action);
         expect(actions).toEqual(['offering.update', 'offeringPrice.create', 'offeringCharge.create', 'offering.create']);
     });
@@ -117,7 +149,9 @@ describe('audit trail', () => {
     });
 
     it('lists who changed a version', async () => {
-        const people = ok(await as('viewer', 'get', `/versions/${ids.version}/contributors`)).map((p: any) => p.actor_label.split('.')[0]).sort();
+        const people = ok(await as('viewer', 'get', `/versions/${ids.version}/contributors`))
+            .map((p: any) => p.actor_label.split('.')[0])
+            .sort();
         expect(people).toEqual(['pm', 'pmapprover', 'pricerreleaser']);
     });
 
@@ -150,8 +184,8 @@ describe('four-eyes approval', () => {
     });
 
     it('records the lifecycle steps with who took them', async () => {
-        const steps = ok(await as('viewer', 'get', `/audit?versionId=${ids.version}&action=version`)).items
-            .filter((e: any) => e.action !== 'version.create')
+        const steps = ok(await as('viewer', 'get', `/audit?versionId=${ids.version}&action=version`))
+            .items.filter((e: any) => e.action !== 'version.create')
             .map((e: any) => `${e.action} by ${e.actor_label.split('.')[0]}`);
         expect(steps).toEqual(['version.release by releaser', 'version.approve by approver']);
     });

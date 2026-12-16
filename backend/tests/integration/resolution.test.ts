@@ -41,7 +41,12 @@ describe('quote: full resolution against the seed', () => {
 
     it('subscriber override beats account and market overrides', async () => {
         const q = await quoteOffering(pool, {
-            tenantId: t, offeringId: SEED.offerings.base, marketId: M.LAGOS, subscriberId: 'SUB-NGA-001', accountId: 'ACC-CORP-01', context: corporate,
+            tenantId: t,
+            offeringId: SEED.offerings.base,
+            marketId: M.LAGOS,
+            subscriberId: 'SUB-NGA-001',
+            accountId: 'ACC-CORP-01',
+            context: corporate,
         });
         expect(q.lines[0]).toMatchObject({ resolution_source: 'SUBSCRIBER', net_amount: '999.000000', catalogue_amount: '1299.000000' });
     });
@@ -61,14 +66,21 @@ describe('quote: full resolution against the seed', () => {
         expect(excluded.eligibility).toEqual({ allowed: false, decided_by_market_id: M.ZAF, reason: 'EXCLUDED' });
         expect(excluded.warnings[0]).toMatch(/no rate for market ZAF/);
 
-        const consumer = await quoteOffering(pool, { tenantId: t, offeringId: SEED.offerings.base, marketId: M.NGA, context: { account_category: 'CONSUMER' } });
+        const consumer = await quoteOffering(pool, {
+            tenantId: t,
+            offeringId: SEED.offerings.base,
+            marketId: M.NGA,
+            context: { account_category: 'CONSUMER' },
+        });
         expect(consumer.sellable).toBe(false);
         expect(consumer.policy.passed).toBe(false);
     });
 
     it('lists relationships for order validation', async () => {
         const q = await quoteOffering(pool, { tenantId: t, offeringId: SEED.offerings.staticIp, marketId: M.NGA });
-        expect(q.relationships).toEqual([{ type: 'REQUIRES', target_offering_id: SEED.offerings.base, target_code: 'M2M_BASE', target_name: 'M2M Basic Plan' }]);
+        expect(q.relationships).toEqual([
+            { type: 'REQUIRES', target_offering_id: SEED.offerings.base, target_code: 'M2M_BASE', target_name: 'M2M Basic Plan' },
+        ]);
     });
 
     it('flags provisional prices from a draft version', async () => {
@@ -109,7 +121,13 @@ describe('individual resolvers', () => {
     });
 
     it('resolve_policy evaluates against the market time zone', async () => {
-        const r = await resolve_policy(pool, { tenant_id: t, offering_id: SEED.offerings.base, market_id: M.NGA, effective_at: new Date(), context_json: corporate });
+        const r = await resolve_policy(pool, {
+            tenant_id: t,
+            offering_id: SEED.offerings.base,
+            market_id: M.NGA,
+            effective_at: new Date(),
+            context_json: corporate,
+        });
         expect(r.passed).toBe(true);
     });
 });

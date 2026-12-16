@@ -55,7 +55,10 @@ const poolQuery = pool.query.bind(pool) as (...args: any[]) => any;
             metrics.dbQuery(seconds, failed, slow);
             if (slow) {
                 // The statement text only: parameters may hold personal data.
-                const sql = String(typeof args[0] === 'string' ? args[0] : args[0]?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+                const sql = String(typeof args[0] === 'string' ? args[0] : (args[0]?.text ?? ''))
+                    .replace(/\s+/g, ' ')
+                    .trim()
+                    .slice(0, 300);
                 logger.warn('slow database query', { durationMs: Math.round(seconds * 1000), sql });
             }
         };

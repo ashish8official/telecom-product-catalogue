@@ -8,7 +8,25 @@ updates:
     groups:
       dev-tools:
         dependency-type: development
+  # Repository tooling: ESLint, Prettier, typescript-eslint.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      lint-and-format:
+        patterns: ['*']
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+  # Base image of docker/Dockerfile.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+  # The documentation site (docs/requirements.txt).
+  - package-ecosystem: pip
+    directory: /docs
+    schedule:
+      interval: monthly

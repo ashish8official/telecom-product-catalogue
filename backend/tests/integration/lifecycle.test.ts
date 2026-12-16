@@ -1,5 +1,5 @@
 import { closePool, pool } from '../../db/pool';
-import { API, as, buildDraftCatalogue, dropTenant, newTenant, TMF } from '../helpers';
+import { API, buildDraftCatalogue, dropTenant, newTenant, TMF } from '../helpers';
 
 afterAll(closePool);
 
@@ -12,9 +12,13 @@ describe('catalogue version lifecycle', () => {
     afterAll(() => dropTenant(tenant));
 
     it('blocks approval while a charge has no rate', async () => {
-        const offering = fx.ok(await fx.api.post(`${API}/offerings`, {
-            catalogue_version_id: fx.version.id, product_specification_id: fx.spec.id, offering_name: 'Unpriced',
-        }));
+        const offering = fx.ok(
+            await fx.api.post(`${API}/offerings`, {
+                catalogue_version_id: fx.version.id,
+                product_specification_id: fx.spec.id,
+                offering_name: 'Unpriced',
+            })
+        );
         await fx.api.post(`${API}/offerings/${offering.id}/charges`, { charge_spec_id: fx.charge.id });
         const res = await fx.api.post(`${API}/versions/${fx.version.id}/transition`, { status: 'APPROVED' });
         expect(res.status).toBe(422);
@@ -30,7 +34,10 @@ describe('catalogue version lifecycle', () => {
 
     it('releases, publishes and then freezes the version', async () => {
         expect((await fx.api.post(`${API}/versions/${fx.version.id}/transition`, { status: 'APPROVED' })).status).toBe(200);
-        expect((await fx.api.put(`${API}/offerings/${fx.offering.id}/rates`, { charge_spec_id: fx.charge.id, market_id: fx.markets.country.id, amount: '1' })).status).toBe(409);
+        expect(
+            (await fx.api.put(`${API}/offerings/${fx.offering.id}/rates`, { charge_spec_id: fx.charge.id, market_id: fx.markets.country.id, amount: '1' }))
+                .status
+        ).toBe(409);
 
         const released = await fx.api.post(`${API}/versions/${fx.version.id}/transition`, { status: 'RELEASED' });
         expect(released.status).toBe(200);
@@ -94,15 +101,27 @@ describe('offering configuration rules', () => {
 
     it('only prices charges the offering carries, in pricing markets', async () => {
         const other = fx.ok(await fx.api.post(`${API}/charge-specifications`, { charge_code: 'OT_SETUP', charge_name: 'Setup' }));
-        const notAttached = await fx.api.put(`${API}/offerings/${fx.offering.id}/rates`, { charge_spec_id: other.id, market_id: fx.markets.country.id, amount: '5' });
+        const notAttached = await fx.api.put(`${API}/offerings/${fx.offering.id}/rates`, {
+            charge_spec_id: other.id,
+            market_id: fx.markets.country.id,
+            amount: '5',
+        });
         expect(notAttached.status).toBe(422);
-        const groupMarket = await fx.api.put(`${API}/offerings/${fx.offering.id}/rates`, { charge_spec_id: fx.charge.id, market_id: fx.markets.region.id, amount: '5' });
+        const groupMarket = await fx.api.put(`${API}/offerings/${fx.offering.id}/rates`, {
+            charge_spec_id: fx.charge.id,
+            market_id: fx.markets.region.id,
+            amount: '5',
+        });
         expect(groupMarket.status).toBe(422);
         expect(groupMarket.body.error.message).toMatch(/not a pricing market/);
     });
 
     it('validates amounts and request bodies', async () => {
-        const bad = await fx.api.put(`${API}/offerings/${fx.offering.id}/rates`, { charge_spec_id: fx.charge.id, market_id: fx.markets.country.id, amount: '1.1234567' });
+        const bad = await fx.api.put(`${API}/offerings/${fx.offering.id}/rates`, {
+            charge_spec_id: fx.charge.id,
+            market_id: fx.markets.country.id,
+            amount: '1.1234567',
+        });
         expect(bad.status).toBe(400);
         expect(bad.body.error.details[0].field).toBe('amount');
         const unknown = await fx.api.post(`${API}/catalogues`, { name: 'X', owner: 'me' });
@@ -110,7 +129,8 @@ describe('offering configuration rules', () => {
     });
 
     it('rejects circular REQUIRES chains but allows mutual EXCLUDES', async () => {
-        const mk = async (n: string) => fx.ok(await fx.api.post(`${API}/offerings`, { catalogue_version_id: fx.version.id, product_specification_id: fx.spec.id, offering_name: n }));
+        const mk = async (n: string) =>
+            fx.ok(await fx.api.post(`${API}/offerings`, { catalogue_version_id: fx.version.id, product_specification_id: fx.spec.id, offering_name: n }));
         const a = await mk('Rel A');
         const b = await mk('Rel B');
         const c = await mk('Rel C');
@@ -132,10 +152,13 @@ describe('offering configuration rules', () => {
     });
 
     it('validates policy rules against their schema', async () => {
-        const schema = fx.ok(await fx.api.post(`${API}/policy-schemas`, {
-            schema_name: 'SEGMENT', version: '1.0',
-            schema_json: { type: 'object', properties: { segment: { enum: ['B2B', 'B2C'] } }, required: ['segment'] },
-        }));
+        const schema = fx.ok(
+            await fx.api.post(`${API}/policy-schemas`, {
+                schema_name: 'SEGMENT',
+                version: '1.0',
+                schema_json: { type: 'object', properties: { segment: { enum: ['B2B', 'B2C'] } }, required: ['segment'] },
+            })
+        );
         expect((await fx.api.post(`${API}/policy-rules`, { schema_id: schema.id, rule_json: { segment: 'B2X' } })).status).toBe(422);
         fx.ok(await fx.api.post(`${API}/policy-rules`, { schema_id: schema.id, rule_json: { segment: 'B2B' } }));
         expect((await fx.api.post(`${API}/policy-schemas`, { schema_name: 'BAD', version: '1', schema_json: { type: 12 } })).status).toBe(422);
@@ -151,7 +174,11 @@ describe('price overrides', () => {
     afterAll(() => dropTenant(tenant));
 
     const override = (from: string, to: string | null, ref = 'SUB-1', amount = '10') => ({
-        scope_type: 'SUBSCRIBER', scope_reference_id: ref, override_amount: amount, effective_from: from, effective_to: to,
+        scope_type: 'SUBSCRIBER',
+        scope_reference_id: ref,
+        override_amount: amount,
+        effective_from: from,
+        effective_to: to,
     });
 
     it('accepts non-overlapping periods and rejects overlapping ones', async () => {
@@ -166,9 +193,7 @@ describe('price overrides', () => {
 
     it('lets only one of two concurrent conflicting overrides through', async () => {
         const url = `${API}/rates/${fx.rateId}/overrides`;
-        const results = await Promise.all(
-            Array.from({ length: 5 }, () => fx.api.post(url, override('2027-01-01T00:00:00Z', null, 'SUB-RACE')))
-        );
+        const results = await Promise.all(Array.from({ length: 5 }, () => fx.api.post(url, override('2027-01-01T00:00:00Z', null, 'SUB-RACE'))));
         expect(results.filter((r) => r.status === 201)).toHaveLength(1);
         expect(results.filter((r) => r.status === 409)).toHaveLength(4);
     });
@@ -225,7 +250,9 @@ describe('reference data: update and delete', () => {
         expect((await fx.api.delete(`${API}/tax-configurations/${tax.id}`)).status).toBe(204);
 
         const gl = fx.ok(await fx.api.post(`${API}/journal-configurations`, { gl_code: '4000', gl_description: 'Revenue' }));
-        expect(fx.ok(await fx.api.patch(`${API}/journal-configurations/${gl.id}`, { gl_description: 'Service revenue' }), 200).gl_description).toBe('Service revenue');
+        expect(fx.ok(await fx.api.patch(`${API}/journal-configurations/${gl.id}`, { gl_description: 'Service revenue' }), 200).gl_description).toBe(
+            'Service revenue'
+        );
         expect((await fx.api.delete(`${API}/journal-configurations/${gl.id}`)).status).toBe(204);
     });
 

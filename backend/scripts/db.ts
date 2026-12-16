@@ -1,14 +1,15 @@
-/* eslint-disable no-console */
 /**
  * Database CLI.
  *
  *   ts-node scripts/db.ts migrate            apply pending migrations
  *   ts-node scripts/db.ts rollback [n]       revert the last n migrations (default 1)
  *   ts-node scripts/db.ts status             list migrations and whether they are applied
+ *   ts-node scripts/db.ts check              read-only readiness report (TLS, poolers, roles, provider data API)
  *   ts-node scripts/db.ts baseline <version> mark migrations up to <version> as applied without running them
  *   ts-node scripts/db.ts seed [--file x.sql] load database/seeds/*.sql (or one file), demo tenants only
  *   ts-node scripts/db.ts test               run database/tests/*.sql, each rolled back afterwards
  *   ts-node scripts/db.ts verify-rollback    up -> down -> up on a throwaway database
+ *   ts-node scripts/db.ts reset [--force]    drop, recreate, migrate and seed (local databases only)
  *
  * Add --test to target the isolated test database instead of the configured one.
  */
@@ -16,12 +17,39 @@ const args = process.argv.slice(2).filter((a) => a !== '--test');
 if (process.argv.includes('--test')) process.env.NODE_ENV = 'test';
 
 // Imported after NODE_ENV is settled because config reads it at load time.
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { config } = require('../config') as typeof import('../config');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const migrator = require('../db/migrator') as typeof import('../db/migrator');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const tasks = require('../db/tasks') as typeof import('../db/tasks');
+const hosting = require('../db/hosting') as typeof import('../db/hosting');
+
+/**
+ * Empties and rebuilds the configured database: every migration rolled back (each has a rollback, and
+ * CI proves they reverse cleanly), applied again, then the demo seed. The database itself is kept, so no
+ * right to drop databases is needed. Refused for anything but a local server outside production unless
+ * --force is given, so it cannot wipe a hosted database by accident.
+ */
+async function reset(database: string, log: (m: string) => void): Promise<void> {
+    const local = config.db.connection.provider === 'local' || config.db.connection.host === 'postgres'; // 'postgres': the compose service
+    if ((!local || config.isProduction) && !process.argv.includes('--force')) {
+        throw new Error(
+            `Refusing to reset ${database} on ${config.db.connection.host}${config.isProduction ? ' (NODE_ENV=production)' : ''}: ` +
+                'db:reset deletes all data and is meant for local development. Add --force if you really mean it.'
+        );
+    }
+    await migrator.ensureDatabase(database);
+    const client = await migrator.connect();
+    try {
+        const applied = (await migrator.appliedMigrations(client)).length;
+        if (applied) await migrator.migrateDown(client, applied, log);
+        log(`emptied ${database}`);
+        await migrator.migrateUp(client, { log });
+        await hosting.ensureAppRoleAccess(client, log);
+        const files = await tasks.runSeeds(client);
+        log(`seeded ${database} from ${files.join(', ')}`);
+    } finally {
+        await client.end();
+    }
+}
 
 async function main(): Promise<void> {
     const [command, arg] = args;
@@ -30,6 +58,10 @@ async function main(): Promise<void> {
 
     if (command === 'verify-rollback') {
         await tasks.verifyRollback(log);
+        return;
+    }
+    if (command === 'reset') {
+        await reset(database, log);
         return;
     }
 
@@ -43,6 +75,15 @@ async function main(): Promise<void> {
             case 'migrate': {
                 const done = await migrator.migrateUp(client, { log });
                 log(done.length ? `${done.length} migration(s) applied to ${database}` : `${database} is up to date`);
+                // Hosted databases: let the login user switch to the row-level-security role.
+                if ((await hosting.ensureAppRoleAccess(client, log)) === 'manual') process.exitCode = 1;
+                break;
+            }
+            case 'check': {
+                log(`Checking ${database} (read-only):`);
+                const ready = await hosting.checkDatabase(client, log);
+                log(ready ? 'Ready.' : 'Not ready: fix the lines marked FIX.');
+                if (!ready) process.exitCode = 1;
                 break;
             }
             case 'rollback': {
@@ -78,7 +119,7 @@ async function main(): Promise<void> {
                 break;
             }
             default:
-                throw new Error('usage: db.ts <migrate|rollback|status|baseline|seed|test|verify-rollback> [--test]');
+                throw new Error('usage: db.ts <migrate|rollback|status|check|baseline|seed|test|verify-rollback|reset> [--test] [--force]');
         }
     } finally {
         await client.end();

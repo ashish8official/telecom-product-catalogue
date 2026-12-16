@@ -148,10 +148,11 @@ user_session ──> app_user
 
 | `AUTH_MODE` | People (console) | Systems | Allowed in production |
 |---|---|---|---|
-| `open` (default without `API_KEYS`) | no sign-in, `x-tenant-id` trusted | API keys if configured | no |
+| `open` (opt-in) | no sign-in, `x-tenant-id` trusted | API keys if configured | no |
 | `keys` (default with `API_KEYS`) | API key in the console | API keys | yes |
-| `dev` | "sign in as" a demo person (`database/seeds/018_demo_users.sql`) | API keys | no |
+| `dev` (default without `API_KEYS`) | "sign in as" a demo person (`database/seeds/018_demo_users.sql`) | API keys | no |
 | `oidc` | Microsoft Entra ID; see [entra-id-setup.md](entra-id-setup.md) | API keys | yes |
+| `demo` | no sign-in; `x-tenant-id` must name a demo operator (`DEMO_TENANT_IDS`, default the three seeded ones); only `catalogue.read` and `quote.run`, so every write is refused | API keys if configured | yes, for a public read-only demo on a demo database ([deploy-vercel.md](deploy-vercel.md)) |
 
 - Endpoints: `GET /auth/mode`, `GET /auth/me`, `GET /auth/login`, `GET /auth/callback`, `GET /auth/dev-users`, `POST /auth/dev-login`, `POST /auth/logout` (`backend/auth/routes.ts`).
 - The OpenID Connect client (`backend/auth/oidc.ts`) has no third-party dependency. It verifies RS256 signatures against the provider's published keys, and checks the issuer, audience, expiry, nonce and PKCE.

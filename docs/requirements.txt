@@ -1,0 +1,3 @@
+# Documentation site (mkdocs.yml). Build: pip install -r docs/requirements.txt && mkdocs build --strict
+mkdocs==1.6.1
+mkdocs-material==9.8.2

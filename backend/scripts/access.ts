@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Access-control administration from the server (docs/access-control.md §7, "First administrator").
  * There are no default passwords and no sign-up page: the first operator admin is granted here.
@@ -29,9 +28,9 @@ function required(name: string): string {
 
 async function main(): Promise<void> {
     // Imported after NODE_ENV is settled because config reads it at load time.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+
     const access = require('../services/accessService') as typeof import('../services/accessService');
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+
     const { pool, closePool } = require('../db/pool') as typeof import('../db/pool');
     const actor = { type: 'SYSTEM' as const, label: `cli:${process.env.USERNAME || process.env.USER || 'server'}` };
     const command = argv[0];
@@ -52,7 +51,9 @@ async function main(): Promise<void> {
             );
         } else if (command === 'revoke') {
             const removed = await access.revokeRole({ tenantId: required('tenant'), email: required('email'), roleCode: required('role'), actor });
-            console.log(removed ? `Revoked ${required('role')} from ${required('email')}.` : `${required('email')} did not have ${required('role')}; nothing changed.`);
+            console.log(
+                removed ? `Revoked ${required('role')} from ${required('email')}.` : `${required('email')} did not have ${required('role')}; nothing changed.`
+            );
         } else if (command === 'list') {
             const overview = await access.listAccess(pool, required('tenant'));
             console.log('Roles');

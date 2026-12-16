@@ -1,7 +1,26 @@
-# Local stack: PostgreSQL + the catalogue API (with both UIs).
-#   cp .env.example .env && docker compose up --build
-# The API container applies pending migrations on start. Load demo data with:
-#   docker compose exec api npm run db:seed
+# Local stack: PostgreSQL + the catalogue (API, admin console, viewer, API docs).
+#
+#   docker compose up --build                                   start (migrates on start)
+#   docker compose exec api node dist/scripts/db.js seed        load the demo operators and demo people
+#   docker compose --profile test run --rm test                 run every test suite, no local PostgreSQL needed
+#
+# Settings: the app reads backend/.env (one file for compose and for `npm start`); the database
+# connection below always points at the compose PostgreSQL. Compose-only settings (POSTGRES_PASSWORD,
+# APP_PORT, DB_PORT, NODE_ENV) go in the root .env; see .env.example. Ports are published on
+# 127.0.0.1 only, so the stack is not reachable from the network.
+
+x-database: &database
+  PGHOST: postgres
+  PGPORT: "5432"
+  PGUSER: postgres
+  PGPASSWORD: ${POSTGRES_PASSWORD:-change_me}
+  PGDATABASE: catalogue_db
+  # Never a hosted database from backend/.env: the compose PostgreSQL is the one to use here.
+  DATABASE_URL: ""
+  DATABASE_URL_UNPOOLED: ""
+  POSTGRES_URL_NON_POOLING: ""
+  POSTGRES_URL: ""
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -11,7 +30,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
       POSTGRES_DB: catalogue_db
     ports:
-      - "5433:5432"
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -24,19 +43,34 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      target: runtime
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: backend/.env
+        required: false
+    environment:
+      <<: *database
+      # Development by default, so the "sign in as" demo people work; set NODE_ENV in the root .env to change.
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "3000"
+    command: ["sh", "-c", "node dist/scripts/db.js migrate && exec node dist/server.js"]
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+
+  test:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: test
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      PGHOST: postgres
-      PGPORT: "5432"
-      PGUSER: postgres
-      PGPASSWORD: ${POSTGRES_PASSWORD:-change_me}
-      PGDATABASE: catalogue_db
-      PORT: "3000"
-      API_KEYS: ${API_KEYS:-}
-    ports:
-      - "${APP_PORT:-3000}:3000"
+      <<: *database
+      NODE_ENV: test
 
 volumes:
   pgdata:

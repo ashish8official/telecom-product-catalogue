@@ -46,6 +46,9 @@ A **standalone, plug-and-play** multi-tenant, multi-market Product Catalogue Eng
 - **Policy JSON:** never accepted without validation against a `policy_schema` record.
 - **Charge stacking:** deterministic by `charge_priority` ascending.
 
+The reasoning behind these principles and defaults is recorded in `docs/adr/` (one record per decision).
+A new hard-to-reverse decision gets a new record there; it does not silently change this file.
+
 ## Working rules for you, the agent
 
 - One bounded task at a time, exactly as scoped. No adjacent "helpful" additions.

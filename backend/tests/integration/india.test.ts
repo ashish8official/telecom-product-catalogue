@@ -49,7 +49,12 @@ describe('India tenant: 22 telecom circles', () => {
     });
 
     it('requires KYC for postpaid and blocks international roaming in Jammu & Kashmir', async () => {
-        const noKyc = await quoteOffering(pool, { tenantId: INDIA.tenant, offeringId: INDIA.offerings.postpaid449, marketId: M.KA, context: { kyc_status: 'PENDING' } });
+        const noKyc = await quoteOffering(pool, {
+            tenantId: INDIA.tenant,
+            offeringId: INDIA.offerings.postpaid449,
+            marketId: M.KA,
+            context: { kyc_status: 'PENDING' },
+        });
         expect(noKyc.sellable).toBe(false);
         expect(noKyc.policy.passed).toBe(false);
         const jk = await quoteOffering(pool, { tenantId: INDIA.tenant, offeringId: INDIA.offerings.roaming, marketId: M.JK, context: kyc });
@@ -62,7 +67,13 @@ describe('India tenant: 22 telecom circles', () => {
         const family = await quoteOffering(pool, { tenantId: INDIA.tenant, offeringId: INDIA.offerings.family, marketId: M.KA, context: kyc });
         const recurring = family.totals.find((t) => t.charge_type === 'RECURRING')!;
         expect(recurring).toMatchObject({ net: '899.100000', currency_code: 'INR' });
-        const sub = await quoteOffering(pool, { tenantId: INDIA.tenant, offeringId: INDIA.offerings.postpaid449, marketId: M.KA, subscriberId: 'SUB-IN-0001', context: kyc });
+        const sub = await quoteOffering(pool, {
+            tenantId: INDIA.tenant,
+            offeringId: INDIA.offerings.postpaid449,
+            marketId: M.KA,
+            subscriberId: 'SUB-IN-0001',
+            context: kyc,
+        });
         expect(sub.lines.find((l) => l.charge_code === 'RC_POSTPAID_RENTAL')).toMatchObject({ resolution_source: 'SUBSCRIBER', net_amount: '399.000000' });
     });
 

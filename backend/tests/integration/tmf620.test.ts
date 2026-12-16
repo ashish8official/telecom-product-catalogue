@@ -125,7 +125,7 @@ describe('TMF620 errors and isolation', () => {
         expect((await seed.get(`${TMF}/serviceSpecification`)).status).toBe(404);
     });
 
-    it('never shows one tenant another tenant\'s data', async () => {
+    it("never shows one tenant another tenant's data", async () => {
         const b = as(SEED.tenantB);
         expect((await b.get(`${TMF}/productOffering/${SEED.offerings.base}`)).status).toBe(404);
         expect((await b.get(`${TMF}/productOfferingPrice/${SEED.rates.baseMonthlyNGA}`)).status).toBe(404);
@@ -157,7 +157,10 @@ describe('TMF620 writes', () => {
         const dup = await fx.api.post(`${TMF}/productSpecification`, { name: 'Mobile Data' });
         expect(dup.status).toBe(409);
 
-        const patched = await fx.api.patch(`${TMF}/productSpecification/${created.body.id}`, { lifecycleStatus: 'Active', validFor: { endDateTime: '2099-01-01T00:00:00Z' } });
+        const patched = await fx.api.patch(`${TMF}/productSpecification/${created.body.id}`, {
+            lifecycleStatus: 'Active',
+            validFor: { endDateTime: '2099-01-01T00:00:00Z' },
+        });
         expect(patched.status).toBe(200);
         expect(patched.body.lifecycleStatus).toBe('Active');
         expect(patched.body.validFor.endDateTime).toBe('2099-01-01T00:00:00.000Z');

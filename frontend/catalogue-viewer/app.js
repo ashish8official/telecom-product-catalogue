@@ -2,15 +2,36 @@
    (TMF620 for the catalogue and prices, TMF674 for the markets). */
 (function () {
     'use strict';
-    const { h, clear, toast, request, errorText, money, statusBadge, store, mountConnection, label, icon, themeButton, shortcut, showShortcuts, filterBox, t, languageSwitch } = window.Catalogue;
+    const {
+        h,
+        clear,
+        toast,
+        request,
+        errorText,
+        money,
+        statusBadge,
+        store,
+        mountConnection,
+        label,
+        icon,
+        themeButton,
+        shortcut,
+        showShortcuts,
+        filterBox,
+        t,
+        languageSwitch,
+    } = window.Catalogue;
     const TMF = '/productCatalogManagement/v5';
     const SITES = '/geographicSiteManagement/v5';
     const view = document.getElementById('view');
 
     /** TMF period types ('month' …) in words: [one, several]. Unknown types are shown as sent. */
     const PERIOD_WORDS = {
-        day: [t('day'), t('days')], week: [t('week'), t('weeks')], month: [t('month'), t('months')],
-        quarter: [t('quarter'), t('quarters')], year: [t('year'), t('years')],
+        day: [t('day'), t('days')],
+        week: [t('week'), t('weeks')],
+        month: [t('month'), t('months')],
+        quarter: [t('quarter'), t('quarters')],
+        year: [t('year'), t('years')],
     };
     /** 'month' → 'month'; 3 × 'month' → '3 months' (in the chosen language). */
     function periodText(type, length) {
@@ -98,13 +119,18 @@
         const prices = state.prices.get(o.id) || [];
         const s = summarise(prices);
         const relationships = (o.productOfferingRelationship || []).map((r) =>
-            h('div.fact', h('span', label('tmfRelationship', r.relationshipType)), h('span', r.name)));
+            h('div.fact', h('span', label('tmfRelationship', r.relationshipType)), h('span', r.name))
+        );
         const priceBlock = prices.length
-            ? h('div',
-                  h('div.price',
+            ? h(
+                  'div',
+                  h(
+                      'div.price',
                       h('span.price-value', money(s.hasRecurring ? s.recurringTotal : s.oneTimeTotal, s.unit)),
-                      h('span.price-unit', s.hasRecurring ? t('per {0}', s.period) : t('one-time'))),
-                  s.hasRecurring && s.oneTimeTotal ? h('div.price-extra', t('plus {0} one-time', money(s.oneTimeTotal, s.unit))) : null)
+                      h('span.price-unit', s.hasRecurring ? t('per {0}', s.period) : t('one-time'))
+                  ),
+                  s.hasRecurring && s.oneTimeTotal ? h('div.price-extra', t('plus {0} one-time', money(s.oneTimeTotal, s.unit))) : null
+              )
             : h('div.muted', t('Not available in this market'));
         const badges = [
             s.personalised ? h('span.badge.approved', t('Customer price')) : null,
@@ -113,23 +139,39 @@
         ].filter(Boolean);
 
         const selected = state.selectedId === o.id;
-        return h(`article.card.offer${selected ? '.selected' : ''}`,
-            h('div.card-body',
+        return h(
+            `article.card.offer${selected ? '.selected' : ''}`,
+            h(
+                'div.card-body',
                 h('div.row', h('span.offer-kicker', o.productSpecification.name), h('span.spacer'), o.isBundle ? h('span.tag', t('Bundle')) : null),
                 h('h3', o.name),
                 priceBlock,
                 badges.length ? h('div.row', badges) : null,
                 relationships.length ? h('div.facts', relationships) : null,
-                o.category && o.category.length ? h('div.chips', o.category.map((c) => h('span.tag', c.name))) : null),
-            h('div.card-foot', h('button.btn.small', {
-                type: 'button',
-                'aria-expanded': String(selected),
-                onclick: () => {
-                    state.selectedId = selected ? null : o.id;
-                    renderOffers();
-                    if (state.selectedId) document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
-                },
-            }, selected ? t('Hide price breakdown') : t('Price breakdown'))));
+                o.category && o.category.length
+                    ? h(
+                          'div.chips',
+                          o.category.map((c) => h('span.tag', c.name))
+                      )
+                    : null
+            ),
+            h(
+                'div.card-foot',
+                h(
+                    'button.btn.small',
+                    {
+                        type: 'button',
+                        'aria-expanded': String(selected),
+                        onclick: () => {
+                            state.selectedId = selected ? null : o.id;
+                            renderOffers();
+                            if (state.selectedId) document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        },
+                    },
+                    selected ? t('Hide price breakdown') : t('Price breakdown')
+                )
+            )
+        );
     }
 
     function detailPanel() {
@@ -139,21 +181,44 @@
         const market = (state.places.find((p) => p.id === state.marketId) || {}).name;
         const lines = prices.map((p) => {
             const changed = p.priceResolution && p.priceResolution.source !== 'CATALOGUE_RATE' && p.price;
-            const kind = p.priceType === 'recurring'
-                ? t('Recurring · per {0}', periodText(p.recurringChargePeriodType, p.recurringChargePeriodLength))
-                : p.priceType === 'oneTime' ? t('One-time') : t('Usage-based');
-            return h('div.price-line',
+            const kind =
+                p.priceType === 'recurring'
+                    ? t('Recurring · per {0}', periodText(p.recurringChargePeriodType, p.recurringChargePeriodLength))
+                    : p.priceType === 'oneTime'
+                      ? t('One-time')
+                      : t('Usage-based');
+            return h(
+                'div.price-line',
                 h('div', h('div.cell-title', p.description), h('div.cell-sub', kind)),
-                h('div.amount',
+                h(
+                    'div.amount',
                     changed ? h('span.strike', money(p.priceResolution.catalogueValue, p.price.unit)) : null,
                     h('strong', p.price ? money(p.price.value, p.price.unit) : `${p.percentage > 0 ? '+' : ''}${p.percentage}%`),
-                    p.priceResolution && p.priceResolution.source !== 'CATALOGUE_RATE' ? h('div.cell-sub', label('source', p.priceResolution.source)) : null));
+                    p.priceResolution && p.priceResolution.source !== 'CATALOGUE_RATE' ? h('div.cell-sub', label('source', p.priceResolution.source)) : null
+                )
+            );
         });
-        return h('section.card',
-            h('div.card-head', h('h3', t('{0} · price breakdown', o.name)), market ? h('span.meta', market) : null,
-                h('button.btn.small.ghost', { type: 'button', onclick: () => { state.selectedId = null; renderOffers(); } }, t('Close'))),
+        return h(
+            'section.card',
+            h(
+                'div.card-head',
+                h('h3', t('{0} · price breakdown', o.name)),
+                market ? h('span.meta', market) : null,
+                h(
+                    'button.btn.small.ghost',
+                    {
+                        type: 'button',
+                        onclick: () => {
+                            state.selectedId = null;
+                            renderOffers();
+                        },
+                    },
+                    t('Close')
+                )
+            ),
             h('div.card-body', prices.length ? lines : h('p.muted', t('This offering has no prices in the selected market.'))),
-            h('div.card-foot.small.muted', t('Prices exclude tax. Special prices are shown against the list price.')));
+            h('div.card-foot.small.muted', t('Prices exclude tax. Special prices are shown against the list price.'))
+        );
     }
 
     function renderOffers() {
@@ -181,13 +246,40 @@
             'price-desc': (a, b) => (headline(b) === Infinity ? -1 : headline(a) === Infinity ? 1 : headline(b) - headline(a)),
             name: (a, b) => a.name.localeCompare(b.name),
         };
-        const visible = state.offerings.filter(inCategory).filter(matchesQuery).sort(sorters[state.sort] || sorters.featured);
+        const visible = state.offerings
+            .filter(inCategory)
+            .filter(matchesQuery)
+            .sort(sorters[state.sort] || sorters.featured);
         const count = document.getElementById('result-count');
         if (count) count.textContent = t('{0} of {1} offering{2}', visible.length, state.offerings.length, state.offerings.length === 1 ? '' : 's');
-        clear(grid).append(...(visible.length
-            ? visible.map(offerCard)
-            : [h('div.card', h('div.empty-hero', icon('search'), h('strong', t('No offerings match')), h('span', t('Try another word or category.')),
-                h('button.btn.small', { type: 'button', onclick: () => { state.query = ''; state.category = ''; renderPage(); renderOffers(); } }, t('Clear filters'))))]));
+        clear(grid).append(
+            ...(visible.length
+                ? visible.map(offerCard)
+                : [
+                      h(
+                          'div.card',
+                          h(
+                              'div.empty-hero',
+                              icon('search'),
+                              h('strong', t('No offerings match')),
+                              h('span', t('Try another word or category.')),
+                              h(
+                                  'button.btn.small',
+                                  {
+                                      type: 'button',
+                                      onclick: () => {
+                                          state.query = '';
+                                          state.category = '';
+                                          renderPage();
+                                          renderOffers();
+                                      },
+                                  },
+                                  t('Clear filters')
+                              )
+                          )
+                      ),
+                  ])
+        );
         clear(detail);
         const panel = detailPanel();
         if (panel) detail.appendChild(panel);
@@ -207,18 +299,24 @@
 
     function renderPage() {
         const catalog = state.catalogs[0];
-        const marketSel = h('select', { name: 'market', id: 'ctx-market' }, state.places.map((p) => {
-            const opt = h('option', { value: p.id }, `${'   '.repeat(p.depth)}${p.name}`);
-            if (p.id === state.marketId) opt.selected = true;
-            return opt;
-        }));
+        const marketSel = h(
+            'select',
+            { name: 'market', id: 'ctx-market' },
+            state.places.map((p) => {
+                const opt = h('option', { value: p.id }, `${'   '.repeat(p.depth)}${p.name}`);
+                if (p.id === state.marketId) opt.selected = true;
+                return opt;
+            })
+        );
         const sub = h('input', { name: 'subscriber', id: 'ctx-sub', value: state.subscriberId, placeholder: t('Optional'), autocomplete: 'off' });
         const acc = h('input', { name: 'account', id: 'ctx-acc', value: state.accountId, placeholder: t('Optional'), autocomplete: 'off' });
-        const ctxForm = h('form.toolbar',
+        const ctxForm = h(
+            'form.toolbar',
             h('div.field', h('label', { for: 'ctx-market' }, t('Market')), marketSel),
             h('div.field', h('label', { for: 'ctx-sub' }, t('Subscriber ID')), sub),
             h('div.field', h('label', { for: 'ctx-acc' }, t('Account ID')), acc),
-            h('button.btn.primary', { type: 'submit' }, t('Show prices')));
+            h('button.btn.primary', { type: 'submit' }, t('Show prices'))
+        );
         ctxForm.addEventListener('submit', (e) => {
             e.preventDefault();
             state.marketId = marketSel.value;
@@ -229,35 +327,86 @@
         });
 
         const chips = state.categories.length
-            ? h('div.chips', { role: 'group', 'aria-label': t('Filter by category') },
+            ? h(
+                  'div.chips',
+                  { role: 'group', 'aria-label': t('Filter by category') },
                   [{ id: '', name: t('All offerings') }, ...state.categories].map((c) =>
-                      h(`button.chip${state.category === c.id ? '.active' : ''}`, {
-                          type: 'button',
-                          'aria-pressed': String(state.category === c.id),
-                          onclick: () => { state.category = c.id; renderPage(); renderOffers(); },
-                      }, c.name)))
+                      h(
+                          `button.chip${state.category === c.id ? '.active' : ''}`,
+                          {
+                              type: 'button',
+                              'aria-pressed': String(state.category === c.id),
+                              onclick: () => {
+                                  state.category = c.id;
+                                  renderPage();
+                                  renderOffers();
+                              },
+                          },
+                          c.name
+                      )
+                  )
+              )
             : null;
 
         clear(view).append(
-            h('div.hero',
-                h('div.grow',
+            h(
+                'div.hero',
+                h(
+                    'div.grow',
                     h('h2', catalog ? catalog.name : t('Catalogue')),
-                    h('div.sub.row.muted',
-                        catalog ? [statusBadge(catalog.lifecycleStatus), h('span', t('Version {0}', catalog.version || '—')), h('span', '·'), h('span', t('{0} offering{1}', state.offerings.length, state.offerings.length === 1 ? '' : 's'))] : t('No catalogue is published yet.')))),
+                    h(
+                        'div.sub.row.muted',
+                        catalog
+                            ? [
+                                  statusBadge(catalog.lifecycleStatus),
+                                  h('span', t('Version {0}', catalog.version || '—')),
+                                  h('span', '·'),
+                                  h('span', t('{0} offering{1}', state.offerings.length, state.offerings.length === 1 ? '' : 's')),
+                              ]
+                            : t('No catalogue is published yet.')
+                    )
+                )
+            ),
             h('section.card', h('div.card-body.stack.tight', ctxForm, chips)),
             (() => {
-                const search = filterBox(t('Search offerings'), (q) => { state.query = q; renderOffers(); }, { id: 'offer-search', value: state.query });
-                const sort = h('select', { 'aria-label': t('Sort offerings') },
-                    [['featured', t('Featured')], ['price-asc', t('Price: low to high')], ['price-desc', t('Price: high to low')], ['name', t('Name')]].map(([v, text]) => {
+                const search = filterBox(
+                    t('Search offerings'),
+                    (q) => {
+                        state.query = q;
+                        renderOffers();
+                    },
+                    { id: 'offer-search', value: state.query }
+                );
+                const sort = h(
+                    'select',
+                    { 'aria-label': t('Sort offerings') },
+                    [
+                        ['featured', t('Featured')],
+                        ['price-asc', t('Price: low to high')],
+                        ['price-desc', t('Price: high to low')],
+                        ['name', t('Name')],
+                    ].map(([v, text]) => {
                         const o = h('option', { value: v }, text);
                         if (v === state.sort) o.selected = true;
                         return o;
-                    }));
-                sort.addEventListener('change', () => { state.sort = sort.value; store.set('viewer.sort', sort.value); renderOffers(); });
-                return h('div.view-tools', search, h('label.check', { for: 'sort-select' }, t('Sort')), (sort.id = 'sort-select', sort), h('span.count', { id: 'result-count', 'aria-live': 'polite' }));
+                    })
+                );
+                sort.addEventListener('change', () => {
+                    state.sort = sort.value;
+                    store.set('viewer.sort', sort.value);
+                    renderOffers();
+                });
+                return h(
+                    'div.view-tools',
+                    search,
+                    h('label.check', { for: 'sort-select' }, t('Sort')),
+                    ((sort.id = 'sort-select'), sort),
+                    h('span.count', { id: 'result-count', 'aria-live': 'polite' })
+                );
             })(),
             h('div.offer-grid', { id: 'offers', 'aria-live': 'polite' }),
-            h('div', { id: 'detail' }));
+            h('div', { id: 'detail' })
+        );
     }
 
     function renderSessionBar() {
@@ -272,7 +421,12 @@
     }
 
     async function start() {
-        clear(view).append(h('div.offer-grid', [1, 2, 3].map(() => h('div.skeleton', { 'aria-hidden': 'true' }))));
+        clear(view).append(
+            h(
+                'div.offer-grid',
+                [1, 2, 3].map(() => h('div.skeleton', { 'aria-hidden': 'true' }))
+            )
+        );
         try {
             await load();
             renderPage();
@@ -283,11 +437,30 @@
     }
 
     // Top bar tools and shortcuts
-    const keysBtn = h('button.btn.ghost.icon-only', { type: 'button', title: t('Keyboard shortcuts (?)'), 'aria-label': t('Keyboard shortcuts') }, icon('keyboard'));
+    const keysBtn = h(
+        'button.btn.ghost.icon-only',
+        { type: 'button', title: t('Keyboard shortcuts (?)'), 'aria-label': t('Keyboard shortcuts') },
+        icon('keyboard')
+    );
     keysBtn.addEventListener('click', showShortcuts);
     document.getElementById('topbar-tools').append(languageSwitch(), themeButton(), keysBtn);
-    shortcut('/', t('Search offerings'), () => { const i = document.getElementById('offer-search'); if (i) i.focus(); });
-    shortcut('escape', t('Close the price breakdown'), () => { if (state.selectedId) { state.selectedId = null; renderOffers(); } }, t('Esc'));
+    shortcut('/', t('Search offerings'), () => {
+        const i = document.getElementById('offer-search');
+        if (i) i.focus();
+    });
+    shortcut(
+        'escape',
+        t('Close the price breakdown'),
+        () => {
+            if (state.selectedId) {
+                state.selectedId = null;
+                renderOffers();
+            }
+        },
+        t('Esc')
+    );
 
-    renderSessionBar().then((ok) => { if (ok !== false) start(); });
+    renderSessionBar().then((ok) => {
+        if (ok !== false) start();
+    });
 })();

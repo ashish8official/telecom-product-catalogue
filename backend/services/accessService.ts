@@ -25,7 +25,9 @@ export interface GrantResult {
 }
 
 function normaliseEmail(email: string): string {
-    const e = String(email ?? '').trim().toLowerCase();
+    const e = String(email ?? '')
+        .trim()
+        .toLowerCase();
     if (!EMAIL_RE.test(e) || e.length > 320) throw badRequest(`"${email}" is not a valid email address`);
     return e;
 }
@@ -37,7 +39,16 @@ function assertTenant(tenantId: string): void {
 /** Appends one audit event inside the caller's transaction. */
 export async function recordAudit(
     tx: Db,
-    e: { tenantId: string | null; actor: Actor; action: string; entityType?: string; entityId?: string | null; before?: unknown; after?: unknown; requestId?: string }
+    e: {
+        tenantId: string | null;
+        actor: Actor;
+        action: string;
+        entityType?: string;
+        entityId?: string | null;
+        before?: unknown;
+        after?: unknown;
+        requestId?: string;
+    }
 ): Promise<void> {
     await tx.query(
         `INSERT INTO audit_event (tenant_id, actor_type, actor_id, actor_label, action, entity_type, entity_id, before_json, after_json, request_id)
@@ -98,7 +109,7 @@ export async function grantRole(
                    VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`
                 : `INSERT INTO user_role (tenant_id, pending_email, role_id, granted_by, expires_at)
                    VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
-            [input.tenantId, user ? user.id : email, role.id, input.actor.type === 'USER' ? input.actor.id ?? null : null, input.expiresAt ?? null]
+            [input.tenantId, user ? user.id : email, role.id, input.actor.type === 'USER' ? (input.actor.id ?? null) : null, input.expiresAt ?? null]
         );
         if (inserted.rowCount === 0) return { status: 'ALREADY_GRANTED', pending: !user, roleCode: role.code };
 
@@ -157,14 +168,11 @@ export type SignInOutcome =
  * a role (by email) beforehand; on first sign-in those pending grants are attached to them.
  * Must run inside a transaction.
  */
-export async function signIn(
-    tx: Db,
-    identity: { issuer: string; subject: string; email: string | null; name: string | null }
-): Promise<SignInOutcome> {
-    const existing = await tx.query(
-        'SELECT id, email, status FROM app_user WHERE idp_issuer = $1 AND idp_subject = $2 FOR UPDATE',
-        [identity.issuer, identity.subject]
-    );
+export async function signIn(tx: Db, identity: { issuer: string; subject: string; email: string | null; name: string | null }): Promise<SignInOutcome> {
+    const existing = await tx.query('SELECT id, email, status FROM app_user WHERE idp_issuer = $1 AND idp_subject = $2 FOR UPDATE', [
+        identity.issuer,
+        identity.subject,
+    ]);
     let user = existing.rows[0] as { id: string; email: string; status: string } | undefined;
     const email = identity.email ?? user?.email ?? null;
 
@@ -181,10 +189,11 @@ export async function signIn(
     if (user!.status !== 'ACTIVE') return { ok: false, reason: 'DISABLED', email: user!.email };
 
     // Keep name and email current; attach grants made to this email before the first sign-in.
-    await tx.query(
-        `UPDATE app_user SET email = COALESCE($2, email), display_name = COALESCE($3, display_name), last_login_at = NOW() WHERE id = $1`,
-        [user!.id, identity.email, identity.name]
-    );
+    await tx.query(`UPDATE app_user SET email = COALESCE($2, email), display_name = COALESCE($3, display_name), last_login_at = NOW() WHERE id = $1`, [
+        user!.id,
+        identity.email,
+        identity.name,
+    ]);
     const currentEmail = identity.email ?? user!.email;
     await tx.query(
         `DELETE FROM user_role p
@@ -194,10 +203,7 @@ export async function signIn(
     );
     const linked = await tx.query(`UPDATE user_role SET user_id = $1, pending_email = NULL WHERE pending_email = $2`, [user!.id, currentEmail]);
 
-    const active = await tx.query(
-        `SELECT 1 FROM user_role WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > NOW()) LIMIT 1`,
-        [user!.id]
-    );
+    const active = await tx.query(`SELECT 1 FROM user_role WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > NOW()) LIMIT 1`, [user!.id]);
     if (!active.rowCount) return { ok: false, reason: 'NO_ACCESS', email: currentEmail };
     return { ok: true, userId: user!.id, email: currentEmail, name: identity.name, linkedGrants: linked.rowCount ?? 0 };
 }
