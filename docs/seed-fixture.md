@@ -1,54 +1,72 @@
-# Seed Data Fixture (Task 017A)
+# Seed Fixture
 
-This document describes the canonical seed dataset used for integration testing the Telecom Product Catalogue Engine.
+`database/seeds/017_realistic_telecom_seed.sql` is the canonical demo and integration fixture. Load it with `npm run db:seed`. The Jest suites load it into `catalogue_test` automatically.
 
-## 1. Purpose
-The realistic telecom seed (`database/seeds/017_realistic_telecom_seed.sql`) exists to provide a stable, canonical integration-test fixture for the Resolution Engine. It contains a full web of product configurations reflecting a multi-market African and Indian telecom scenario.
+It creates three independent operators (tenants). They share no rows, which also demonstrates tenant isolation.
 
-This data is used to test **configuration state**, verifying that limits, exclusions, pricing relationships, and eligibility boundaries can be correctly established in the schema. **It does not perform runtime resolution.**
+| Tenant | ID | Footprint |
+|---|---|---|
+| Africa Telecom | `17000000-0000-4000-a000-000000000000` | 12 African countries, IoT and consumer plans |
+| India Telecom | `37000000-0000-4000-a000-000000000000` | India and all 22 telecom circles |
+| Northwind Mobile | `27000000-0000-4000-a000-000000000000` | One US plan |
 
-## 2. Test & Local Database Safety
-**Safety Guard:** The seed SQL script contains an explicit environment safety block. It executes `SELECT current_database()` and will `RAISE EXCEPTION` and halt if the target database is not named `catalogue_db` or `catalogue_test`.
+## Safety and idempotency
 
-**This guarantees the seed script can never accidentally wipe a staging or production database.**
+- Refuses to run unless the database is `catalogue_db`, `catalogue_test` or the rollback scratch database.
+- Deletes only these three tenants' rows before inserting, so it can be re-run at any time. Changes made in the admin console to these tenants are reset. Released content is removed by deleting the whole catalogue, which the immutability guards allow.
 
-## 3. Idempotency & Reset Behavior
-The seed uses a fixed, predictable `tenant_id` (`17000000-0000-4000-a000-000000000000`) for all seeded records.
-Before inserting any new data, the script explicitly deletes all records associated with this specific `tenant_id` in reverse dependency order.
+## Africa Telecom
 
-This ensures:
-1. The script can be run an infinite number of times.
-2. It will never create duplicate markets, offerings, rates, or relationships.
-3. It resets the environment to a perfectly pristine state every time it is executed.
+**Markets**: Africa (grouping only) › Nigeria (› Lagos), Kenya (› Nairobi), South Africa, Ghana, Uganda, Tanzania, Rwanda, Zambia, Egypt, Côte d'Ivoire, Cameroon, DR Congo. Each country has its own currency, IANA time zone and standard VAT rate. Cities have no prices or taxes of their own and inherit their country's.
 
-## 4. Market-Code Convention
-The script adheres strictly to the following canonical `market_code` convention across all tables:
-* `IND` (India)
-* `AFR` (Africa, parent)
-* `NGA` (Nigeria)
-* `LAGOS` (Lagos)
-* `KEN` (Kenya)
-* `ZAF` (South Africa)
+**Africa Telecom Catalogue**
 
-## 5. Canonical Telecom Scenario
-The seed represents a telecom selling M2M and Voice solutions:
-* **M2M Basic Plan** (BASE) - with recurring monthly charges that vary by market.
-* **Static IP Add-on** (ADDON) - restricted (EXCLUDE) in South Africa, and explicitly REQUIRES the M2M Basic Plan.
-* **Prepaid Voice** (STANDALONE).
+| Version | Status | Content |
+|---|---|---|
+| v1 | Released (published) | M2M Basic, M2M Premium, Static IP add-on, Prepaid Voice |
+| v2 | Draft | M2M Basic re-priced, new M2M Unlimited |
 
-## 6. What the Smoke Tests Prove (Configuration Verification)
-The `backend/run_seed_smoke_test.js` script asserts that:
-* The Nigeria Base Rate is correctly configured at exactly `1299 NGN`.
-* India is `699 INR`, Kenya is `499 KES`, South Africa is `299 ZAR`.
-* A subscriber override exists for `999 NGN` in Nigeria, and its insertion does not mutate the original `1299 NGN` base rate.
-* The ZAF market explicitly contains an `EXCLUDE` restriction for the Static IP offering.
-* The M2M_STATIC_IP offering explicitly `REQUIRES` M2M_BASE.
-* A B2B policy enforcing `{"account_category": "CORPORATE"}` is correctly mapped to M2M_BASE.
-* Financial metadata (7.5% Tax, GL `4000-REV-M2M`) is accurately bound to the M2M recurring charge.
+| Scenario | Data |
+|---|---|
+| Per-offering pricing of a shared charge | M2M Basic 1299 NGN vs. M2M Premium 2499 NGN, both on `RC_M2M_MONTHLY` |
+| Recurring + one-time charges | M2M Basic: monthly fee + activation, in every country |
+| Percentage discount | M2M Premium: −10% launch discount in Nigeria → 2249.10 NGN net |
+| City inherits country rate and VAT | Lagos and Nairobi have no rates of their own |
+| Special-price precedence on M2M Basic / Nigeria | subscriber `SUB-NGA-001` 999 · account `ACC-CORP-01` 1150 · market override for Lagos 1199 · list 1299 |
+| Market restriction | Static IP not sold in South Africa |
+| Relationships | Static IP requires M2M Basic; M2M Basic upgrades to M2M Premium |
+| Eligibility | M2M plans need `{"account_category": "CORPORATE"}` |
 
-## 7. What the Smoke Tests Intentionally Do NOT Prove
-* They **do not** test dynamic runtime tax calculation (e.g., compounding tax).
-* They **do not** evaluate whether a specific external user's JSON payload satisfies the policy schema.
-* They **do not** prove full runtime resolution engine logic.
+## India Telecom
 
-They simply prove the database integrity, referential validity, and configurability of the catalog.
+**Markets**: India › four circle categories (TRAI classification, grouping only) › 22 telecom circles (licensed service areas), all INR and `Asia/Kolkata`.
+
+| Category | Circles |
+|---|---|
+| Metro | Delhi, Mumbai, Kolkata |
+| A | Andhra Pradesh, Gujarat, Karnataka, Maharashtra & Goa, Tamil Nadu |
+| B | Haryana, Kerala, Madhya Pradesh, Punjab, Rajasthan, Uttar Pradesh (East), Uttar Pradesh (West), West Bengal |
+| C | Assam, Bihar & Jharkhand, Himachal Pradesh, Jammu & Kashmir, North East, Odisha |
+
+**India Mobility Catalogue**
+
+| Version | Status | Content |
+|---|---|---|
+| v1 | Released (published) | Prepaid 28-day (₹299) and 84-day (₹719) packs, Postpaid 449, Family 999, Data booster 10 GB, International roaming 30 days |
+| v2 | Draft | Tariff revision: 28-day pack ₹349, Postpaid 499 |
+
+| Scenario | Data |
+|---|---|
+| National price inherited by every circle | Prices are set on India; circles use them unless they have their own |
+| Circle-specific price | Postpaid rental ₹499 in the three metro circles, ₹449 elsewhere |
+| Category-wide special price | 28-day pack ₹279 in every Category C circle (market special price on the category) |
+| Negotiated prices | Postpaid: subscriber `SUB-IN-0001` ₹399, account `ACC-IN-CORP-01` ₹379 |
+| Percentage discount | Family 999: −10% → ₹899.10 net |
+| Tax | GST 18% on India applies in all 22 circles |
+| Eligibility | Postpaid and roaming need `{"kyc_status": "VERIFIED"}` |
+| Market restriction | International roaming not sold in Jammu & Kashmir |
+| Relationships | Data booster requires the 28-day pack; upgrade paths 28 → 84 days and Postpaid 449 → Family 999 |
+
+## Northwind Mobile
+
+One released catalogue with one offering (Unlimited 5G, 65 USD/month).

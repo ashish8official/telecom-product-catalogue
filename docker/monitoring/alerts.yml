@@ -1,0 +1,68 @@
+# Alert rules for the Product Catalogue API (docs/operations.md lists what to do for each).
+groups:
+  - name: product-catalogue
+    rules:
+      - alert: CatalogueApiDown
+        expr: up{job="product-catalogue"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Catalogue API {{ $labels.instance }} is not answering"
+          description: "Prometheus could not read /metrics for 2 minutes. CRM and Order Management cannot read the catalogue."
+
+      - alert: CatalogueDatabaseUnreachable
+        expr: catalogue_database_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Catalogue API cannot reach PostgreSQL"
+          description: "The API is running but its database check fails; every catalogue request will fail."
+
+      - alert: CatalogueHighErrorRate
+        expr: |
+          sum(rate(catalogue_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(catalogue_http_requests_total[5m])), 1e-9) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "More than 2% of catalogue requests fail with a server error"
+          description: "{{ $value | humanizePercentage }} of requests returned 5xx over 5 minutes. Check the API log for 'unhandled error'."
+
+      - alert: CatalogueSlowResponses
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(catalogue_http_request_duration_seconds_bucket{route!="static"}[5m]))) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Catalogue API is slow: 95% of requests take over 500 ms"
+          description: "p95 response time is {{ $value | humanizeDuration }}. Check slow database queries and pool waits."
+
+      - alert: CatalogueDatabasePoolExhausted
+        expr: catalogue_db_pool_waiting_requests > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Requests are waiting for a database connection"
+          description: "All pool connections (PGPOOL_MAX) are busy. Raise PGPOOL_MAX or find slow queries."
+
+      - alert: CatalogueSlowQueries
+        expr: increase(catalogue_db_slow_queries_total[10m]) > 20
+        labels: { severity: warning }
+        annotations:
+          summary: "Many slow database queries"
+          description: "{{ $value }} queries over LOG_SLOW_QUERY_MS in 10 minutes; the API log names them ('slow database query')."
+
+      - alert: CatalogueAccessDeniedSpike
+        expr: sum(increase(catalogue_access_denied_total[10m])) > 100
+        labels: { severity: warning }
+        annotations:
+          summary: "Many refused requests (401/403)"
+          description: "{{ $value }} refused in 10 minutes: a misconfigured integration, an expired key, or someone probing the API."
+
+      - alert: CatalogueEventLoopBlocked
+        expr: catalogue_event_loop_delay_p99_seconds > 0.2
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "The API process is overloaded (event loop delay over 200 ms)"
+          description: "Requests queue inside the process. Add an instance or look for CPU-heavy requests."

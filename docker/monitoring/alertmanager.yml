@@ -1,0 +1,16 @@
+# Where alerts go. Replace the receiver with your team's channel (e-mail, Microsoft Teams webhook,
+# PagerDuty, …); see https://prometheus.io/docs/alerting/latest/configuration/
+route:
+  receiver: catalogue-team
+  group_by: [alertname]
+  group_wait: 30s
+  repeat_interval: 4h
+receivers:
+  - name: catalogue-team
+    # Example (fill in and uncomment):
+    # email_configs:
+    #   - to: catalogue-oncall@example.com
+    #     from: alerts@example.com
+    #     smarthost: smtp.example.com:587
+    #     auth_username: alerts@example.com
+    #     auth_password_file: /etc/alertmanager/smtp_password
