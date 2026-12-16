@@ -1,0 +1,90 @@
+# Documentation site, built from docs/ and published to GitHub Pages by .github/workflows/docs.yml.
+# Locally: pip install -r docs/requirements.txt, then `npm run docs:serve` (http://127.0.0.1:8000).
+site_name: Telecom Product Catalogue
+site_description: Multi-tenant telecom product catalogue with TM Forum TMF620 and TMF674 APIs
+repo_url: https://github.com/ashish8official/telecom-product-catalogue
+repo_name: telecom-product-catalogue
+edit_uri: edit/main/docs/
+copyright: Copyright © 2026 Ashish Sharma. Proprietary, source-available; see LICENSE.
+
+docs_dir: docs
+strict: true
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+  palette:
+    - media: '(prefers-color-scheme: light)'
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Dark theme
+    - media: '(prefers-color-scheme: dark)'
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Light theme
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+      # GitHub-style heading anchors, so links like domain-model.md#section-d--… work on GitHub and here alike.
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.superfences
+  - pymdownx.details
+
+exclude_docs: |
+  requirements.txt
+
+validation:
+  omitted_files: info
+  absolute_links: info
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - Using the catalogue:
+      - User guide: user-guide.md
+      - Demo data: seed-fixture.md
+  - Architecture:
+      - Overview: architecture.md
+      - Domain model: domain-model.md
+      - Constraints: constraints.md
+      - TM Forum alignment: tmforum-alignment.md
+      - Resolution engine: resolution-engine.md
+      - Pricing engine: pricing-engine.md
+      - Market resolution: market-resolution.md
+      - Policy engine: policy-engine.md
+  - Decisions:
+      - adr/index.md
+      - adr/0001-record-architecture-decisions.md
+      - adr/0002-two-layer-tmf-adapter.md
+      - adr/0003-modular-monolith-on-postgresql.md
+      - adr/0004-product-specification-is-the-root.md
+      - adr/0005-row-based-tenancy.md
+      - adr/0006-immutable-released-versions.md
+      - adr/0007-price-overrides-never-mutate-rates.md
+      - adr/0008-market-hierarchy-and-default-allow.md
+      - adr/0009-policy-json-validated-against-schema.md
+      - adr/0010-cycle-checks-in-a-database-function.md
+      - adr/0011-deterministic-charge-stacking.md
+      - adr/0012-exact-money.md
+      - adr/0013-audit-by-database-triggers.md
+      - adr/0014-session-connections-only.md
+      - adr/0015-one-configuration-registry.md
+  - Running it:
+      - Configuration: configuration.md
+      - Hosted PostgreSQL: hosted-postgres.md
+      - Operations: operations.md
+      - Access control: access-control.md
+      - Entra ID setup: entra-id-setup.md
+      - Read-only demo on Vercel: deploy-vercel.md

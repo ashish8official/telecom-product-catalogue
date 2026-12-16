@@ -97,7 +97,18 @@ export const serviceSpecifications = tenantTable<any>('service_specification', [
 
 export const markets = tenantTable<MarketRow>(
     'market_master',
-    ['market_code', 'market_name', 'parent_market_id', 'market_type', 'is_pricing_market', 'timezone', 'default_currency_code', 'status', 'effective_from', 'effective_to'],
+    [
+        'market_code',
+        'market_name',
+        'parent_market_id',
+        'market_type',
+        'is_pricing_market',
+        'timezone',
+        'default_currency_code',
+        'status',
+        'effective_from',
+        'effective_to',
+    ],
     'market_code'
 );
 
@@ -154,32 +165,36 @@ export const referenceRepository = {
     },
 
     async mapTax(db: Db, tenantId: string, chargeSpecId: string, taxConfigId: string) {
-        await db.query(
-            `INSERT INTO tax_mapping (tenant_id, charge_specification_id, tax_configuration_id) VALUES ($1, $2, $3)`,
-            [tenantId, chargeSpecId, taxConfigId]
-        );
+        await db.query(`INSERT INTO tax_mapping (tenant_id, charge_specification_id, tax_configuration_id) VALUES ($1, $2, $3)`, [
+            tenantId,
+            chargeSpecId,
+            taxConfigId,
+        ]);
     },
 
     async unmapTax(db: Db, tenantId: string, chargeSpecId: string, taxConfigId: string): Promise<boolean> {
-        const res = await db.query(
-            'DELETE FROM tax_mapping WHERE tenant_id = $1 AND charge_specification_id = $2 AND tax_configuration_id = $3',
-            [tenantId, chargeSpecId, taxConfigId]
-        );
+        const res = await db.query('DELETE FROM tax_mapping WHERE tenant_id = $1 AND charge_specification_id = $2 AND tax_configuration_id = $3', [
+            tenantId,
+            chargeSpecId,
+            taxConfigId,
+        ]);
         return (res.rowCount ?? 0) > 0;
     },
 
     async mapJournal(db: Db, tenantId: string, chargeSpecId: string, journalConfigId: string) {
-        await db.query(
-            `INSERT INTO journal_mapping (tenant_id, charge_specification_id, journal_configuration_id) VALUES ($1, $2, $3)`,
-            [tenantId, chargeSpecId, journalConfigId]
-        );
+        await db.query(`INSERT INTO journal_mapping (tenant_id, charge_specification_id, journal_configuration_id) VALUES ($1, $2, $3)`, [
+            tenantId,
+            chargeSpecId,
+            journalConfigId,
+        ]);
     },
 
     async unmapJournal(db: Db, tenantId: string, chargeSpecId: string, journalConfigId: string): Promise<boolean> {
-        const res = await db.query(
-            'DELETE FROM journal_mapping WHERE tenant_id = $1 AND charge_specification_id = $2 AND journal_configuration_id = $3',
-            [tenantId, chargeSpecId, journalConfigId]
-        );
+        const res = await db.query('DELETE FROM journal_mapping WHERE tenant_id = $1 AND charge_specification_id = $2 AND journal_configuration_id = $3', [
+            tenantId,
+            chargeSpecId,
+            journalConfigId,
+        ]);
         return (res.rowCount ?? 0) > 0;
     },
 

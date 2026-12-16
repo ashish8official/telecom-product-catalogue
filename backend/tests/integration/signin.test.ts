@@ -17,7 +17,6 @@ const otherKey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).priv
 
 let issuer = '';
 const codes = new Map<string, { claims: Record<string, unknown>; challenge: string; header?: Record<string, unknown>; key?: crypto.KeyObject }>();
-let lastAuthorize: URLSearchParams | null = null;
 
 function signJwt(header: Record<string, unknown>, claims: Record<string, unknown>, key: crypto.KeyObject = privateKey): string {
     const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -80,7 +79,8 @@ beforeAll(async () => {
         pool = require('../../db/pool').pool;
         access = require('../../services/accessService');
     });
-    for (const k of ['AUTH_MODE', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_REDIRECT_URI', 'API_KEYS']) delete process.env[k];
+    process.env.AUTH_MODE = 'open';
+    for (const k of ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_REDIRECT_URI', 'API_KEYS']) delete process.env[k];
 });
 
 afterAll(async () => {
@@ -94,15 +94,34 @@ const cookiePair = (c: string | undefined) => (c ? c.split(';')[0] : '');
 
 function baseClaims(overrides: Record<string, unknown> = {}) {
     const now = Math.floor(Date.now() / 1000);
-    return { iss: issuer, aud: CLIENT_ID, iat: now, nbf: now, exp: now + 3600, oid: `oid-${runId}`, sub: 'pairwise-sub', preferred_username: `asha.${runId}@contoso.example`, name: 'Asha Rao', tid: 'tenant', ...overrides };
+    return {
+        iss: issuer,
+        aud: CLIENT_ID,
+        iat: now,
+        nbf: now,
+        exp: now + 3600,
+        oid: `oid-${runId}`,
+        sub: 'pairwise-sub',
+        preferred_username: `asha.${runId}@contoso.example`,
+        name: 'Asha Rao',
+        tid: 'tenant',
+        ...overrides,
+    };
 }
 
 /** Runs the whole browser flow; returns the callback response. */
-async function signInWith(opts: { claims?: Record<string, unknown>; header?: Record<string, unknown>; key?: crypto.KeyObject; returnTo?: string; mutate?: (q: URLSearchParams) => void } = {}) {
+async function signInWith(
+    opts: {
+        claims?: Record<string, unknown>;
+        header?: Record<string, unknown>;
+        key?: crypto.KeyObject;
+        returnTo?: string;
+        mutate?: (q: URLSearchParams) => void;
+    } = {}
+) {
     const login = await request(app).get(`/auth/login?returnTo=${encodeURIComponent(opts.returnTo ?? '/admin/#/catalogues')}`);
     expect(login.status).toBe(302);
     const authorize = new URL(login.headers.location);
-    lastAuthorize = authorize.searchParams;
     const code = crypto.randomBytes(8).toString('hex');
     codes.set(code, {
         claims: { ...baseClaims({ nonce: authorize.searchParams.get('nonce') }), ...(opts.claims ?? {}) },
@@ -112,7 +131,9 @@ async function signInWith(opts: { claims?: Record<string, unknown>; header?: Rec
     });
     const query = new URLSearchParams({ code, state: authorize.searchParams.get('state')! });
     opts.mutate?.(query);
-    return request(app).get(`/auth/callback?${query}`).set('Cookie', cookiePair(cookieOf(login, 'pc_signin')));
+    return request(app)
+        .get(`/auth/callback?${query}`)
+        .set('Cookie', cookiePair(cookieOf(login, 'pc_signin')));
 }
 
 const email = () => `asha.${runId}@contoso.example`;
@@ -129,7 +150,11 @@ describe('sign-in with Microsoft Entra ID (simulated)', () => {
         const url = new URL(res.headers.location);
         expect(url.origin + url.pathname).toBe(`${issuer}/authorize`);
         expect(Object.fromEntries(url.searchParams)).toMatchObject({
-            client_id: CLIENT_ID, response_type: 'code', redirect_uri: 'http://localhost:3000/auth/callback', code_challenge_method: 'S256', scope: 'openid profile email',
+            client_id: CLIENT_ID,
+            response_type: 'code',
+            redirect_uri: 'http://localhost:3000/auth/callback',
+            code_challenge_method: 'S256',
+            scope: 'openid profile email',
         });
         for (const p of ['state', 'nonce', 'code_challenge']) expect((url.searchParams.get(p) || '').length).toBeGreaterThanOrEqual(32);
         const cookie = cookieOf(res, 'pc_signin')!;
@@ -161,9 +186,14 @@ describe('sign-in with Microsoft Entra ID (simulated)', () => {
 
         const me = await request(app).get('/auth/me').set('Cookie', session);
         expect(me.body.user).toMatchObject({ email: email(), name: 'Asha Rao' });
-        expect(me.body.operators).toEqual([expect.objectContaining({ tenantId: tenant, roles: ['viewer'], permissions: ['audit.read', 'catalogue.read', 'quote.run'] })]);
+        expect(me.body.operators).toEqual([
+            expect.objectContaining({ tenantId: tenant, roles: ['viewer'], permissions: ['audit.read', 'catalogue.read', 'quote.run'] }),
+        ]);
 
-        const stored = await pool.query(`SELECT u.idp_issuer, u.idp_subject, ur.pending_email FROM app_user u JOIN user_role ur ON ur.user_id = u.id WHERE u.email = $1`, [email()]);
+        const stored = await pool.query(
+            `SELECT u.idp_issuer, u.idp_subject, ur.pending_email FROM app_user u JOIN user_role ur ON ur.user_id = u.id WHERE u.email = $1`,
+            [email()]
+        );
         // The stable Entra object id identifies the person; the grant is no longer pending.
         expect(stored.rows).toEqual([{ idp_issuer: issuer, idp_subject: `oid-${runId}`, pending_email: null }]);
         // Only a hash of the session id is stored.
@@ -185,10 +215,20 @@ describe('sign-in with Microsoft Entra ID (simulated)', () => {
         const noHeader = await request(app).post('/api/internal/catalogues').set('Cookie', session).set('x-tenant-id', tenant).send({ name: 'X' });
         expect(noHeader.status).toBe(403);
         expect(noHeader.body.error.message).toMatch(/catalogue application/);
-        const viewerWrite = await request(app).post('/api/internal/catalogues').set('Cookie', session).set('x-tenant-id', tenant).set('x-requested-with', 'catalogue').send({ name: 'X' });
+        const viewerWrite = await request(app)
+            .post('/api/internal/catalogues')
+            .set('Cookie', session)
+            .set('x-tenant-id', tenant)
+            .set('x-requested-with', 'catalogue')
+            .send({ name: 'X' });
         expect(viewerWrite.status).toBe(403);
         expect(viewerWrite.body.error).toMatchObject({ code: 'FORBIDDEN', details: { permission: 'catalogue.manage' } });
-        const quote = await request(app).post('/api/internal/quote').set('Cookie', session).set('x-tenant-id', tenant).set('x-requested-with', 'catalogue').send({});
+        const quote = await request(app)
+            .post('/api/internal/quote')
+            .set('Cookie', session)
+            .set('x-tenant-id', tenant)
+            .set('x-requested-with', 'catalogue')
+            .send({});
         expect(quote.status).toBe(400); // allowed through; rejected only for the empty body
     });
 
@@ -218,12 +258,19 @@ describe('sign-in with Microsoft Entra ID (simulated)', () => {
         expect(noCookie.headers.location).toBe('/admin/?signin=expired');
         const login = await request(app).get('/auth/login');
         const forged = cookiePair(cookieOf(login, 'pc_signin')).replace(/\.[^.]+$/, '.forgedsignature');
-        const res = await request(app).get(`/auth/callback?code=x&state=${new URL(login.headers.location).searchParams.get('state')}`).set('Cookie', forged);
+        const res = await request(app)
+            .get(`/auth/callback?code=x&state=${new URL(login.headers.location).searchParams.get('state')}`)
+            .set('Cookie', forged);
         expect(res.headers.location).toBe('/admin/?signin=expired');
     });
 
     it('handles a cancelled sign-in and never redirects off-site', async () => {
-        const cancelled = await signInWith({ mutate: (q) => { q.delete('code'); q.set('error', 'access_denied'); } });
+        const cancelled = await signInWith({
+            mutate: (q) => {
+                q.delete('code');
+                q.set('error', 'access_denied');
+            },
+        });
         expect(cancelled.headers.location).toBe('/admin/?signin=cancelled');
         const offsite = await signInWith({ returnTo: 'https://evil.example/' });
         expect(offsite.headers.location).toBe('/admin/');
@@ -271,7 +318,7 @@ describe('development "sign in as" (AUTH_MODE=dev)', () => {
             devApp = require('../../app').app;
             devPool = require('../../db/pool').pool;
         });
-        delete process.env.AUTH_MODE;
+        process.env.AUTH_MODE = 'open';
     });
     afterAll(() => devPool.end());
 
@@ -296,7 +343,7 @@ describe('configuration safety', () => {
             expect(() => jest.isolateModules(() => require('../../config'))).toThrow(/development only/);
         } finally {
             process.env.NODE_ENV = 'test';
-            delete process.env.AUTH_MODE;
+            process.env.AUTH_MODE = 'open';
         }
     });
 
@@ -305,7 +352,7 @@ describe('configuration safety', () => {
         try {
             expect(() => jest.isolateModules(() => require('../../config'))).toThrow(/OIDC_CLIENT_ID/);
         } finally {
-            delete process.env.AUTH_MODE;
+            process.env.AUTH_MODE = 'open';
         }
     });
 });

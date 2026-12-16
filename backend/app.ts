@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import path from 'path';
 import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
+import { docsRouter } from './api/docs/routes';
 import { internalRouter } from './api/internal/routes';
 import { permissionTable } from './auth/permissions';
 import { authRouter } from './auth/routes';
@@ -12,20 +13,13 @@ import { config } from './config';
 import { pingDatabase, pool } from './db/pool';
 import { metrics } from './http/metrics';
 import { notFound } from './http/errors';
-import {
-    accessLog,
-    jsonErrorHandler,
-    requestId,
-    securityHeaders,
-    tenantContext,
-    tmfErrorHandler,
-} from './http/middleware';
+import { accessLog, jsonErrorHandler, requestId, securityHeaders, tenantContext, tmfErrorHandler } from './http/middleware';
 
 export function createApp() {
     const app = express();
 
     app.disable('x-powered-by');
-    app.set('trust proxy', process.env.TRUST_PROXY ?? 'loopback');
+    app.set('trust proxy', config.trustProxy);
     app.set('query parser', 'extended');
 
     app.use(requestId);
@@ -78,14 +72,20 @@ export function createApp() {
     // Console sign-in (Entra ID or demo users) and the public description of how this server signs people in.
     app.use('/auth', authRouter);
     app.use('/auth', jsonErrorHandler);
-    app.get('/api/auth-mode', (_req, res) =>
-        void res.json({
-            mode: config.auth.mode,
-            apiKeysRequired: config.auth.mode === 'keys',
-            signIn: config.auth.mode === 'dev' || config.auth.mode === 'oidc',
-            providerName: config.auth.mode === 'oidc' ? config.auth.oidc.providerName : config.auth.mode === 'dev' ? 'demo users' : null,
-        })
+    app.get(
+        '/api/auth-mode',
+        (_req, res) =>
+            void res.json({
+                mode: config.auth.mode,
+                apiKeysRequired: config.auth.mode === 'keys',
+                signIn: config.auth.mode === 'dev' || config.auth.mode === 'oidc',
+                providerName: config.auth.mode === 'oidc' ? config.auth.oidc.providerName : config.auth.mode === 'dev' ? 'demo users' : null,
+                readOnly: config.auth.mode === 'demo',
+            })
     );
+
+    // Public API documentation: /openapi.json and the interactive docs at /docs/.
+    app.use(docsRouter);
 
     // TMF620 adapter layer: the external integration surface.
     // Every TMF operation is listed with its permission; anything not listed is refused.
@@ -103,7 +103,12 @@ export function createApp() {
     app.use(BASE_PATH, tmfErrorHandler);
 
     // TMF674 (read-only): the markets prices refer to, with their hierarchy.
-    app.use(BASE_PATH_674, tenantContext, permissionTable([{ method: 'GET', path: /^\/geographicSite(\/[^/]+)?$/, permission: 'catalogue.read' }]), tmf674Router);
+    app.use(
+        BASE_PATH_674,
+        tenantContext,
+        permissionTable([{ method: 'GET', path: /^\/geographicSite(\/[^/]+)?$/, permission: 'catalogue.read' }]),
+        tmf674Router
+    );
     app.use(BASE_PATH_674, (req: Request, _res: Response, next: NextFunction) => next(notFound('Resource', req.path)));
     app.use(BASE_PATH_674, tmfErrorHandler);
 

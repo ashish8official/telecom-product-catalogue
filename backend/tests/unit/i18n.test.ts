@@ -21,8 +21,10 @@ function loadHindi(): Dictionary {
 function interfaceTexts(): Map<string, string> {
     const keys = new Map<string, string>();
     for (const file of ['shared/lib.js', 'catalogue-admin/app.js', 'catalogue-viewer/app.js']) {
-        for (const m of read(file).matchAll(/(?<![\w.$])t\('((?:[^'\\]|\\.)*)'/g)) {
-            const key = m[1].replace(/\\'/g, "'").replace(/\\n/g, '\n').replace(/\\\\/g, '\\');
+        // t('…') or t("…"), possibly on the next line: Prettier wraps long calls, and uses double quotes for
+        // a text that contains an apostrophe.
+        for (const m of read(file).matchAll(/(?<![\w.$])t\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g)) {
+            const key = (m[1] ?? m[2]).replace(/\\'/g, "'").replace(/\\"/g, '"').replace(/\\n/g, '\n').replace(/\\\\/g, '\\');
             if (!keys.has(key)) keys.set(key, file);
         }
     }
@@ -58,7 +60,11 @@ describe('Hindi interface text', () => {
     });
 
     it('has no empty translations', () => {
-        expect(Object.entries(hi.messages).filter(([, h]) => !h.trim()).map(([en]) => en)).toEqual([]);
+        expect(
+            Object.entries(hi.messages)
+                .filter(([, h]) => !h.trim())
+                .map(([en]) => en)
+        ).toEqual([]);
     });
 
     it('only keeps entries that the apps or the server actually use', () => {
@@ -67,7 +73,11 @@ describe('Hindi interface text', () => {
             .flatMap((p) => {
                 const full = path.resolve(__dirname, '../..', p);
                 return fs.statSync(full).isDirectory()
-                    ? fs.readdirSync(full, { recursive: true }).map(String).filter((f) => f.endsWith('.ts')).map((f) => path.join(full, f))
+                    ? fs
+                          .readdirSync(full, { recursive: true })
+                          .map(String)
+                          .filter((f) => f.endsWith('.ts'))
+                          .map((f) => path.join(full, f))
                     : [full];
             })
             .map((f) => fs.readFileSync(f, 'utf8'))

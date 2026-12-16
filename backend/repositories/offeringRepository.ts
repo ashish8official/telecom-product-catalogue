@@ -113,7 +113,15 @@ export const offeringRepository = {
         const res = await db.query(
             `INSERT INTO product_offering (tenant_id, catalogue_version_id, product_specification_id, offering_code, offering_name, offering_type, service_type)
              VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-            [tenantId, input.catalogue_version_id, input.product_specification_id, input.offering_code, input.offering_name, input.offering_type, input.service_type]
+            [
+                tenantId,
+                input.catalogue_version_id,
+                input.product_specification_id,
+                input.offering_code,
+                input.offering_name,
+                input.offering_type,
+                input.service_type,
+            ]
         );
         return res.rows[0];
     },
@@ -158,17 +166,19 @@ export const offeringRepository = {
     },
 
     async addCharge(db: Db, tenantId: string, offeringId: string, chargeSpecId: string) {
-        await db.query(
-            `INSERT INTO offering_charge_component (tenant_id, offering_id, charge_spec_id) VALUES ($1, $2, $3)`,
-            [tenantId, offeringId, chargeSpecId]
-        );
+        await db.query(`INSERT INTO offering_charge_component (tenant_id, offering_id, charge_spec_id) VALUES ($1, $2, $3)`, [
+            tenantId,
+            offeringId,
+            chargeSpecId,
+        ]);
     },
 
     async removeCharge(db: Db, tenantId: string, offeringId: string, chargeSpecId: string): Promise<boolean> {
-        const res = await db.query(
-            'DELETE FROM offering_charge_component WHERE tenant_id = $1 AND offering_id = $2 AND charge_spec_id = $3',
-            [tenantId, offeringId, chargeSpecId]
-        );
+        const res = await db.query('DELETE FROM offering_charge_component WHERE tenant_id = $1 AND offering_id = $2 AND charge_spec_id = $3', [
+            tenantId,
+            offeringId,
+            chargeSpecId,
+        ]);
         return (res.rowCount ?? 0) > 0;
     },
 
@@ -201,10 +211,11 @@ export const offeringRepository = {
     },
 
     async removeService(db: Db, tenantId: string, offeringId: string, serviceSpecId: string): Promise<boolean> {
-        const res = await db.query(
-            'DELETE FROM offering_service_component WHERE tenant_id = $1 AND offering_id = $2 AND service_spec_id = $3',
-            [tenantId, offeringId, serviceSpecId]
-        );
+        const res = await db.query('DELETE FROM offering_service_component WHERE tenant_id = $1 AND offering_id = $2 AND service_spec_id = $3', [
+            tenantId,
+            offeringId,
+            serviceSpecId,
+        ]);
         return (res.rowCount ?? 0) > 0;
     },
 
@@ -271,10 +282,11 @@ export const offeringRepository = {
     },
 
     async removeMarket(db: Db, tenantId: string, offeringId: string, marketId: string): Promise<boolean> {
-        const res = await db.query(
-            'DELETE FROM offering_market_mapping WHERE tenant_id = $1 AND offering_id = $2 AND market_id = $3',
-            [tenantId, offeringId, marketId]
-        );
+        const res = await db.query('DELETE FROM offering_market_mapping WHERE tenant_id = $1 AND offering_id = $2 AND market_id = $3', [
+            tenantId,
+            offeringId,
+            marketId,
+        ]);
         return (res.rowCount ?? 0) > 0;
     },
 
@@ -308,10 +320,11 @@ export const offeringRepository = {
     },
 
     async removeRelationship(db: Db, tenantId: string, sourceId: string, relationshipId: string): Promise<boolean> {
-        const res = await db.query(
-            'DELETE FROM offering_relationship WHERE tenant_id = $1 AND source_offering_id = $2 AND id = $3',
-            [tenantId, sourceId, relationshipId]
-        );
+        const res = await db.query('DELETE FROM offering_relationship WHERE tenant_id = $1 AND source_offering_id = $2 AND id = $3', [
+            tenantId,
+            sourceId,
+            relationshipId,
+        ]);
         return (res.rowCount ?? 0) > 0;
     },
 
@@ -331,17 +344,15 @@ export const offeringRepository = {
     },
 
     async addPolicy(db: Db, tenantId: string, offeringId: string, ruleId: string) {
-        await db.query(
-            'INSERT INTO policy_mapping (tenant_id, product_offering_id, policy_rule_id) VALUES ($1, $2, $3)',
-            [tenantId, offeringId, ruleId]
-        );
+        await db.query('INSERT INTO policy_mapping (tenant_id, product_offering_id, policy_rule_id) VALUES ($1, $2, $3)', [tenantId, offeringId, ruleId]);
     },
 
     async removePolicy(db: Db, tenantId: string, offeringId: string, ruleId: string): Promise<boolean> {
-        const res = await db.query(
-            'DELETE FROM policy_mapping WHERE tenant_id = $1 AND product_offering_id = $2 AND policy_rule_id = $3',
-            [tenantId, offeringId, ruleId]
-        );
+        const res = await db.query('DELETE FROM policy_mapping WHERE tenant_id = $1 AND product_offering_id = $2 AND policy_rule_id = $3', [
+            tenantId,
+            offeringId,
+            ruleId,
+        ]);
         return (res.rowCount ?? 0) > 0;
     },
 
@@ -366,10 +377,11 @@ export const offeringRepository = {
     },
 
     async removeCategory(db: Db, tenantId: string, offeringId: string, categoryId: string): Promise<boolean> {
-        const res = await db.query(
-            'DELETE FROM offering_category_mapping WHERE tenant_id = $1 AND product_offering_id = $2 AND category_id = $3',
-            [tenantId, offeringId, categoryId]
-        );
+        const res = await db.query('DELETE FROM offering_category_mapping WHERE tenant_id = $1 AND product_offering_id = $2 AND category_id = $3', [
+            tenantId,
+            offeringId,
+            categoryId,
+        ]);
         return (res.rowCount ?? 0) > 0;
     },
 };

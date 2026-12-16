@@ -1,0 +1,17 @@
+# Keep the image build context small and free of local state and secrets.
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.vercel
+vercel-static
+release
+coverage
+site
+database/backups
+*.dump
+*.log
+docs/images

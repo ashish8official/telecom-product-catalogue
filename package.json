@@ -1,0 +1,44 @@
+{
+  "name": "telecom-product-catalogue",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-tenant telecom product catalogue with TM Forum TMF620 and TMF674 APIs",
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "setup": "npm ci --no-audit --no-fund && npm ci --prefix backend --no-audit --no-fund",
+    "dev": "npm run dev --prefix backend",
+    "start": "npm start --prefix backend",
+    "build": "npm run build --prefix backend",
+    "test": "npm test --prefix backend",
+    "test:db": "npm run test:db --prefix backend",
+    "test:coverage": "npm run test:coverage --prefix backend",
+    "test:docker": "docker compose --profile test run --rm --build test",
+    "typecheck": "npm run typecheck --prefix backend",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run config:docs -- --check",
+    "db:migrate": "npm run db:migrate --prefix backend",
+    "db:seed": "npm run db:seed --prefix backend",
+    "db:reset": "npm run db:reset --prefix backend",
+    "db:check": "npm run db:check --prefix backend",
+    "config:check": "npm run config:check --prefix backend",
+    "config:docs": "npm run config:docs --prefix backend",
+    "changelog": "bash .github/scripts/changelog.sh",
+    "docs:serve": "python -m mkdocs serve",
+    "docs:build": "python -m mkdocs build --strict"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.15.0",
+    "eslint-config-prettier": "10.1.9",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "typescript": "5.3.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

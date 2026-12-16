@@ -24,9 +24,16 @@ const as = (role: string, method: string, path: string) =>
 
 async function personWithRoles(label: string, roleCodes: string[]): Promise<string> {
     const email = `${label}.${runId}@perm.test`;
-    const user = await pool.query(`INSERT INTO app_user (idp_issuer, idp_subject, email) VALUES ('dev://local', $1, $2) RETURNING id`, [`perm-${label}-${runId}`, email]);
+    const user = await pool.query(`INSERT INTO app_user (idp_issuer, idp_subject, email) VALUES ('dev://local', $1, $2) RETURNING id`, [
+        `perm-${label}-${runId}`,
+        email,
+    ]);
     for (const code of roleCodes) {
-        await pool.query(`INSERT INTO user_role (tenant_id, user_id, role_id) SELECT $1, $2, id FROM role WHERE tenant_id = $1 AND code = $3`, [tenant, user.rows[0].id, code]);
+        await pool.query(`INSERT INTO user_role (tenant_id, user_id, role_id) SELECT $1, $2, id FROM role WHERE tenant_id = $1 AND code = $3`, [
+            tenant,
+            user.rows[0].id,
+            code,
+        ]);
     }
     const res = await request(app).post('/auth/dev-login').set('x-requested-with', 'catalogue').send({ email });
     expect(res.status).toBe(200);
@@ -55,7 +62,7 @@ beforeAll(async () => {
         internalRouter = require('../../api/internal/routes').internalRouter;
         PERMISSIONS = require('../../auth/permissions').PERMISSIONS;
     });
-    delete process.env.AUTH_MODE;
+    process.env.AUTH_MODE = 'open';
 
     await pool.query('SELECT ensure_standard_roles($1)', [tenant]);
     await pool.query(`INSERT INTO role (tenant_id, code, name, is_standard) VALUES ($1, 'nothing', 'No permissions', FALSE)`, [tenant]);
@@ -79,7 +86,10 @@ describe('permission catalogue', () => {
         expect(routes.length).toBeGreaterThan(70);
         for (const r of routes) {
             const declared = r.permission?.split('|') ?? [];
-            expect({ route: `${r.method} ${r.path}`, ok: declared.length > 0 && declared.every((p: string) => p === 'any' || PERMISSIONS.includes(p)) }).toEqual({
+            expect({
+                route: `${r.method} ${r.path}`,
+                ok: declared.length > 0 && declared.every((p: string) => p === 'any' || PERMISSIONS.includes(p)),
+            }).toEqual({
                 route: `${r.method} ${r.path}`,
                 ok: true,
             });
@@ -106,20 +116,24 @@ describe('deny by default', () => {
 });
 
 describe('standard roles against every route', () => {
-    it.each(STANDARD_ROLES)('%s: allowed exactly where the role has the permission', async (role) => {
-        const mismatches: string[] = [];
-        for (const route of internalRoutes()) {
-            if (route.path === '/me') continue;
-            const needed = effectivePermission(route);
-            const allowed = rolePermissions[role].includes(needed);
-            const res = await as(role, route.method, urlFor(route.path)).send(bodyFor(route));
-            const refused = res.status === 403 && res.body?.error?.details?.permission === needed;
-            if (allowed === refused) mismatches.push(`${route.method.toUpperCase()} ${route.path} (${needed}): got ${res.status}`);
-        }
-        expect(mismatches).toEqual([]);
-    }, 60000);
+    it.each(STANDARD_ROLES)(
+        '%s: allowed exactly where the role has the permission',
+        async (role) => {
+            const mismatches: string[] = [];
+            for (const route of internalRoutes()) {
+                if (route.path === '/me') continue;
+                const needed = effectivePermission(route);
+                const allowed = rolePermissions[role].includes(needed);
+                const res = await as(role, route.method, urlFor(route.path)).send(bodyFor(route));
+                const refused = res.status === 403 && res.body?.error?.details?.permission === needed;
+                if (allowed === refused) mismatches.push(`${route.method.toUpperCase()} ${route.path} (${needed}): got ${res.status}`);
+            }
+            expect(mismatches).toEqual([]);
+        },
+        60000
+    );
 
-    it('reports the person\'s permissions on /me', async () => {
+    it("reports the person's permissions on /me", async () => {
         const me = await as('pricing_manager', 'get', '/api/internal/me');
         expect(me.body).toMatchObject({ authMode: 'session', roles: ['pricing_manager'], role: 'admin' });
         expect([...me.body.permissions].sort()).toEqual(['catalogue.read', 'price.edit', 'quote.run', 'specialPrice.manage']);

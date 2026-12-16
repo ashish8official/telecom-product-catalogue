@@ -64,9 +64,7 @@ async function ensureTable(client: Client): Promise<void> {
 
 export async function appliedMigrations(client: Client): Promise<AppliedMigration[]> {
     await ensureTable(client);
-    const res = await client.query<AppliedMigration>(
-        'SELECT version, name, checksum, applied_at FROM schema_migrations ORDER BY version'
-    );
+    const res = await client.query<AppliedMigration>('SELECT version, name, checksum, applied_at FROM schema_migrations ORDER BY version');
     return res.rows;
 }
 
@@ -114,15 +112,11 @@ export async function migrateUp(client: Client, opts: { to?: string; log?: Log }
             await client.query('BEGIN');
             try {
                 await client.query(fs.readFileSync(file.upPath, 'utf8'));
-                await client.query('INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)', [
-                    file.version,
-                    file.name,
-                    file.checksum,
-                ]);
+                await client.query('INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)', [file.version, file.name, file.checksum]);
                 await client.query('COMMIT');
             } catch (err: any) {
                 await client.query('ROLLBACK');
-                throw new Error(`Migration ${file.version}_${file.name} failed: ${err.message}`);
+                throw new Error(`Migration ${file.version}_${file.name} failed: ${err.message}`, { cause: err });
             }
             log(`applied   ${file.version}_${file.name}`);
             done.push(file.version);
@@ -149,7 +143,7 @@ export async function migrateDown(client: Client, steps = 1, log: Log = () => un
                 await client.query('COMMIT');
             } catch (err: any) {
                 await client.query('ROLLBACK');
-                throw new Error(`Rollback of ${row.version}_${row.name} failed: ${err.message}`);
+                throw new Error(`Rollback of ${row.version}_${row.name} failed: ${err.message}`, { cause: err });
             }
             log(`reverted  ${row.version}_${row.name}`);
             done.push(row.version);
@@ -172,10 +166,7 @@ export async function baseline(client: Client, toVersion: string, log: Log = () 
         const done: string[] = [];
         for (const file of files) {
             if (file.version > toVersion || applied.has(file.version)) continue;
-            await client.query(
-                'INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)',
-                [file.version, file.name, file.checksum]
-            );
+            await client.query('INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)', [file.version, file.name, file.checksum]);
             log(`baselined ${file.version}_${file.name}`);
             done.push(file.version);
         }
@@ -190,11 +181,13 @@ export async function migrationStatus(client: Client): Promise<{ version: string
 
 function connectionConfig(database?: string): ClientConfig {
     const base = config.db.poolConfig;
+    // The same TLS settings as the API (db/connection.ts), e.g. a hosted provider's CA certificate.
+    const ssl = base.ssl;
     if (base.connectionString) {
-        if (!database) return { connectionString: base.connectionString };
+        if (!database) return { connectionString: base.connectionString, ssl };
         const url = new URL(base.connectionString);
         url.pathname = `/${database}`;
-        return { connectionString: url.toString() };
+        return { connectionString: url.toString(), ssl };
     }
     return {
         host: base.host,
@@ -202,6 +195,7 @@ function connectionConfig(database?: string): ClientConfig {
         user: base.user,
         password: base.password as string | undefined,
         database: database || base.database,
+        ssl,
     };
 }
 
@@ -214,6 +208,15 @@ export async function connect(database?: string): Promise<Client> {
 /** Creates the database when it does not exist yet. Returns true when it was created. */
 export async function ensureDatabase(name: string): Promise<boolean> {
     if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`Refusing to create database with unsafe name "${name}"`);
+    // Hosted databases (Neon, Supabase, …) already exist and may not offer the "postgres" maintenance
+    // database, so try the database itself first; only a missing database (3D000) needs creating.
+    try {
+        const direct = await connect(name);
+        await direct.end();
+        return false;
+    } catch (err: any) {
+        if (err?.code !== '3D000') throw err;
+    }
     const admin = await connect('postgres');
     try {
         const exists = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [name]);

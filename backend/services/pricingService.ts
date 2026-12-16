@@ -180,15 +180,18 @@ export async function quoteOffering(db: Db, req: QuoteRequest): Promise<Quote> {
         }
         subtotal.set(rate.currency_code, (subtotal.get(rate.currency_code) ?? 0n) + net);
 
-        const [taxes, journals] = await Promise.all([
-            resolve_tax(db, req.tenantId, charge.id, market.id),
-            resolve_journal(db, req.tenantId, charge.id),
-        ]);
+        const [taxes, journals] = await Promise.all([resolve_tax(db, req.tenantId, charge.id, market.id), resolve_journal(db, req.tenantId, charge.id)]);
         let taxTotal: Micros = 0n;
         const taxLines = taxes.map((t) => {
             const amount = percentOf(net, parseAmount(String(t.tax_rate)));
             taxTotal += amount;
-            return { tax_config_id: t.tax_config_id, tax_name: t.tax_name, tax_rate: t.tax_rate, fallback_level: t.fallback_level, tax_amount: formatAmount(amount) };
+            return {
+                tax_config_id: t.tax_config_id,
+                tax_name: t.tax_name,
+                tax_rate: t.tax_rate,
+                fallback_level: t.fallback_level,
+                tax_amount: formatAmount(amount),
+            };
         });
 
         lines.push({
@@ -213,7 +216,13 @@ export async function quoteOffering(db: Db, req: QuoteRequest): Promise<Quote> {
     for (const line of lines) {
         if (line.status !== 'PRICED' || !line.currency_code) continue;
         const key = `${line.currency_code}|${line.charge_type}|${line.charge_period ?? ''}`;
-        const entry = totalsMap.get(key) ?? { currency_code: line.currency_code, charge_type: line.charge_type, charge_period: line.charge_period, net: 0n, tax: 0n };
+        const entry = totalsMap.get(key) ?? {
+            currency_code: line.currency_code,
+            charge_type: line.charge_type,
+            charge_period: line.charge_period,
+            net: 0n,
+            tax: 0n,
+        };
         entry.net += parseAmount(line.net_amount!);
         entry.tax += parseAmount(line.tax_amount!);
         totalsMap.set(key, entry);
@@ -228,7 +237,12 @@ export async function quoteOffering(db: Db, req: QuoteRequest): Promise<Quote> {
         sellable,
         eligibility,
         policy,
-        relationships: relationships.map((r) => ({ type: r.relationship_type, target_offering_id: r.target_offering_id, target_code: r.target_code, target_name: r.target_name })),
+        relationships: relationships.map((r) => ({
+            type: r.relationship_type,
+            target_offering_id: r.target_offering_id,
+            target_code: r.target_code,
+            target_name: r.target_name,
+        })),
         lines,
         totals: [...totalsMap.values()].map((t) => ({
             currency_code: t.currency_code,
@@ -312,9 +326,7 @@ export async function listResolvedRates(db: Db, q: PriceQuery): Promise<{ rows: 
 
     // With a market, keep only the nearest-ancestor rate per offering + charge.
     const filterByMarket = Boolean(q.marketId) && q.filterByMarket !== false;
-    const marketJoin = filterByMarket
-        ? `JOIN market_ancestry($1, $4::text::uuid) anc ON anc.market_id = r.market_id`
-        : '';
+    const marketJoin = filterByMarket ? `JOIN market_ancestry($1, $4::text::uuid) anc ON anc.market_id = r.market_id` : '';
     const distinct = filterByMarket ? 'DISTINCT ON (r.offering_id, r.charge_spec_id)' : '';
     const order = filterByMarket ? 'r.offering_id, r.charge_spec_id, anc.depth' : 'po.offering_name, cs.charge_priority, cs.charge_code, m.market_code';
 

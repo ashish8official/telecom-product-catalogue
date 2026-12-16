@@ -20,10 +20,7 @@ export interface PriceOverride {
  * Overrides never touch offering_rate itself.
  */
 export async function createPriceOverride(tx: PoolClient, override: PriceOverride): Promise<string> {
-    const lock = await tx.query(
-        'SELECT id FROM offering_rate WHERE tenant_id = $1 AND id = $2 FOR UPDATE',
-        [override.tenant_id, override.offering_rate_id]
-    );
+    const lock = await tx.query('SELECT id FROM offering_rate WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [override.tenant_id, override.offering_rate_id]);
     if (lock.rowCount === 0) throw notFound('Offering rate', override.offering_rate_id);
 
     const overlap = await tx.query(
@@ -35,14 +32,7 @@ export async function createPriceOverride(tx: PoolClient, override: PriceOverrid
             AND (effective_to IS NULL OR effective_to > $5)
             AND ($6::timestamptz IS NULL OR effective_from < $6::timestamptz)
           LIMIT 1`,
-        [
-            override.tenant_id,
-            override.offering_rate_id,
-            override.scope_type,
-            override.scope_reference_id,
-            override.effective_from,
-            override.effective_to,
-        ]
+        [override.tenant_id, override.offering_rate_id, override.scope_type, override.scope_reference_id, override.effective_from, override.effective_to]
     );
     if (overlap.rowCount && overlap.rowCount > 0) {
         throw conflict('Overlapping price override detected for scope', { conflictingOverrideId: overlap.rows[0].id });

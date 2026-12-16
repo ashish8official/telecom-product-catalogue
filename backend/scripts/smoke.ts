@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Post-deploy smoke test against a running server.
  *
@@ -7,7 +6,7 @@
  * Uses API_KEY (or SMOKE_TENANT_ID in development mode, default: the seed tenant).
  * Exits non-zero on the first failed check.
  */
-const base = (process.argv[2] || `http://localhost:${process.env.PORT || 8080}`).replace(/\/+$/, '');
+const base = (process.argv[2] || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
 const headers: Record<string, string> = process.env.API_KEY
     ? { 'x-api-key': process.env.API_KEY }
     : { 'x-tenant-id': process.env.SMOKE_TENANT_ID || '17000000-0000-4000-a000-000000000000' };

@@ -110,15 +110,13 @@ export class TMF620Adapter {
             }));
         }
         if (extras.relationships) {
-            offering.productOfferingRelationship = extras.relationships.map(
-                (r): ProductOfferingRelationship => ({
-                    id: r.target_offering_id,
-                    href: this.href('productOffering', r.target_offering_id),
-                    name: r.target_name,
-                    relationshipType: RELATIONSHIP_TYPE[r.relationship_type] ?? r.relationship_type.toLowerCase(),
-                    '@referredType': 'ProductOffering',
-                })
-            );
+            offering.productOfferingRelationship = extras.relationships.map((r): ProductOfferingRelationship => ({
+                id: r.target_offering_id,
+                href: this.href('productOffering', r.target_offering_id),
+                name: r.target_name,
+                relationshipType: RELATIONSHIP_TYPE[r.relationship_type] ?? r.relationship_type.toLowerCase(),
+                '@referredType': 'ProductOffering',
+            }));
         }
         if (extras.categories) {
             offering.category = extras.categories.map((c) => ({
@@ -145,7 +143,14 @@ export class TMF620Adapter {
             priceType,
             validFor: period(row.valid_from, row.valid_to),
             // The market, resolvable through TMF674 (/geographicSiteManagement/v5/geographicSite).
-            place: [{ id: row.market_id, href: `${this.baseUrl}${GEOGRAPHIC_SITE_PATH}/${row.market_id}`, name: row.market_name, '@referredType': 'GeographicSite' }],
+            place: [
+                {
+                    id: row.market_id,
+                    href: `${this.baseUrl}${GEOGRAPHIC_SITE_PATH}/${row.market_id}`,
+                    name: row.market_name,
+                    '@referredType': 'GeographicSite',
+                },
+            ],
             priceResolution: { source: row.resolution_source, catalogueValue: toNumber(parseAmount(row.catalogue_amount)) },
         };
         if (row.calculation_type === 'PERCENTAGE') pop.percentage = value;
@@ -157,7 +162,10 @@ export class TMF620Adapter {
         return pop;
     }
 
-    toCatalog(catalogue: CatalogueSummary | { id: string; name: string; description: string | null; updated_at: Date }, version?: VersionSummary | null): TMFCatalog {
+    toCatalog(
+        catalogue: CatalogueSummary | { id: string; name: string; description: string | null; updated_at: Date },
+        version?: VersionSummary | null
+    ): TMFCatalog {
         return {
             id: catalogue.id,
             href: this.href('catalog', catalogue.id),
@@ -191,7 +199,8 @@ export class TMF620Adapter {
         if (body === null || typeof body !== 'object' || Array.isArray(body)) throw badRequest('Request body must be a JSON object');
         const out: { spec_name?: string; status?: ProductSpecificationRow['status']; effective_from?: Date; effective_to?: Date | null } = {};
         if (body.name !== undefined) {
-            if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 255) throw badRequest('name must be a non-empty string of at most 255 characters');
+            if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 255)
+                throw badRequest('name must be a non-empty string of at most 255 characters');
             out.spec_name = body.name.trim();
         } else if (mode === 'create') {
             throw badRequest('name is required');
@@ -219,7 +228,8 @@ export class TMF620Adapter {
         if (body === null || typeof body !== 'object' || Array.isArray(body)) throw badRequest('Request body must be a JSON object');
         const out: { offering_name?: string; product_specification_id?: string; offering_type?: 'BUNDLE' | 'BASE' } = {};
         if (body.name !== undefined) {
-            if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 255) throw badRequest('name must be a non-empty string of at most 255 characters');
+            if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 255)
+                throw badRequest('name must be a non-empty string of at most 255 characters');
             out.offering_name = body.name.trim();
         } else if (mode === 'create') {
             throw badRequest('name is required');

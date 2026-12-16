@@ -66,10 +66,11 @@ export const catalogueRepository = {
     },
 
     async createCatalogue(db: Db, tenantId: string, input: { name: string; description?: string | null }): Promise<CatalogueRow> {
-        const res = await db.query(
-            'INSERT INTO catalogue (tenant_id, name, description) VALUES ($1, $2, $3) RETURNING *',
-            [tenantId, input.name, input.description ?? null]
-        );
+        const res = await db.query('INSERT INTO catalogue (tenant_id, name, description) VALUES ($1, $2, $3) RETURNING *', [
+            tenantId,
+            input.name,
+            input.description ?? null,
+        ]);
         return res.rows[0];
     },
 

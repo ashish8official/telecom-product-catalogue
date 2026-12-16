@@ -47,24 +47,13 @@ export class MarketResolver {
 
 /** The market followed by its ancestors, nearest first. Cycle-safe (see migration 020). */
 export async function loadMarketAncestry(db: Db, tenantId: string, marketId: string): Promise<string[]> {
-    const res = await db.query<{ market_id: string }>(
-        'SELECT market_id FROM market_ancestry($1, $2) ORDER BY depth',
-        [tenantId, marketId]
-    );
+    const res = await db.query<{ market_id: string }>('SELECT market_id FROM market_ancestry($1, $2) ORDER BY depth', [tenantId, marketId]);
     return res.rows.map((r) => r.market_id);
 }
 
-export async function resolve_market_eligibility(
-    db: Db,
-    tenantId: string,
-    offeringId: string,
-    marketId: string
-): Promise<MarketEligibility> {
+export async function resolve_market_eligibility(db: Db, tenantId: string, offeringId: string, marketId: string): Promise<MarketEligibility> {
     const [mappings, ancestry] = await Promise.all([
-        db.query<MarketMapping>(
-            'SELECT market_id, restriction FROM offering_market_mapping WHERE tenant_id = $1 AND offering_id = $2',
-            [tenantId, offeringId]
-        ),
+        db.query<MarketMapping>('SELECT market_id, restriction FROM offering_market_mapping WHERE tenant_id = $1 AND offering_id = $2', [tenantId, offeringId]),
         loadMarketAncestry(db, tenantId, marketId),
     ]);
     return MarketResolver.evaluate(mappings.rows, ancestry);

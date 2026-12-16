@@ -39,7 +39,10 @@ async function attachChildren(tenantId: string, offerings: OfferingView[]): Prom
         offeringRepository.policies(pool, tenantId, ids),
         offeringRepository.categories(pool, tenantId, ids),
     ]);
-    const by = (rows: any[], key = 'offering_id') => (id: string) => rows.filter((r) => r[key] === id);
+    const by =
+        (rows: any[], key = 'offering_id') =>
+        (id: string) =>
+            rows.filter((r) => r[key] === id);
     return offerings.map((o) => ({
         ...o,
         charges: by(charges)(o.id),
@@ -153,7 +156,8 @@ export const offeringService = {
         await editableOffering(tenantId, offeringId);
         const market = await markets.get(pool, tenantId, input.market_id);
         if (!market) throw unprocessable(`Market ${input.market_id} does not exist`);
-        if (!market.is_pricing_market) throw unprocessable(`Market ${market.market_code} is not a pricing market; set a rate on one of its pricing markets instead`);
+        if (!market.is_pricing_market)
+            throw unprocessable(`Market ${market.market_code} is not a pricing market; set a rate on one of its pricing markets instead`);
         const currency = input.currency_code ?? market.default_currency_code;
         if (!currency) throw unprocessable(`Market ${market.market_code} has no default currency; currency_code is required`);
         const charges = await offeringRepository.charges(pool, tenantId, [offeringId]);

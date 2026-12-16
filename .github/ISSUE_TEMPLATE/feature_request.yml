@@ -1,0 +1,51 @@
+name: Feature request
+description: Suggest something the catalogue should do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The catalogue covers commercial configuration (what can be sold, to whom, where, for how much),
+        not subscriber state, usage or provisioning; see the README and AGENTS.md. Please search open
+        issues and the roadmap first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what gets in the way today. A real operator scenario helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you suggest
+      description: How it could work, from the point of view of an operator, an integrator or an API consumer.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - TM Forum APIs (TMF620 / TMF674)
+        - Pricing and resolution engine
+        - Markets, eligibility and policies
+        - Catalogue versions, review and release
+        - Administration console or viewer
+        - Access control and sign-in
+        - Operations, hosting and configuration
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other ways to solve it, including in the systems around the catalogue (CRM, order management, billing).
+  - type: checkboxes
+    id: tmf
+    attributes:
+      label: TM Forum
+      options:
+        - label: This concerns a TM Forum resource or field (please name it and its specification above)
