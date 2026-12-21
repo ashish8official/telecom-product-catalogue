@@ -289,7 +289,7 @@ Set in `backend/.env` (start from `backend/.env.example`) or as environment vari
 | `PGPASSWORD` | Password. | — |
 | `PGDATABASE` | Database name, when no URL is set. | catalogue_db |
 | `PGSSLMODE` | TLS mode when the URL has no sslmode. Every mode except disable and no-verify checks the certificate. | on for Neon and Supabase, off otherwise |
-| `DATABASE_CA_CERT` | The same CA certificate as PEM text (\n escapes allowed), for platforms without files (Supabase, RDS, Aiven). | — |
+| `DATABASE_CA_CERT` | The same CA certificate as PEM text (\\n escapes allowed), for platforms without files (Supabase, RDS, Aiven). | — |
 | `PGPOOL_MAX` | Database connections per API process. | 10 (3 on serverless platforms) |
 | `NODE_ENV` | production turns on the production safeguards (no open or dev sign-in, Secure cookies, HSTS, hidden /metrics). | development |
 | `PORT` | HTTP port. | 3000 |

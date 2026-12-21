@@ -62,7 +62,7 @@ function avoidTransactionPooler(url: URL, provider: Provider, notes: string[]): 
         url.hostname = pooled.replace('-pooler.', '.');
         notes.push(`Neon pooled host ${pooled} replaced by the direct host ${url.hostname} (row-level security needs a session connection)`);
     }
-    if (provider === 'supabase' && url.hostname.endsWith('pooler.supabase.com') && url.port === '6543') {
+    if (provider === 'supabase' && url.hostname.endsWith('.pooler.supabase.com') && url.port === '6543') {
         url.port = '5432';
         notes.push('Supabase transaction pooler (port 6543) replaced by its session pooler (port 5432); row-level security needs a session connection');
     }

@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import express, { Router } from 'express';
 import { config } from '../../config';
@@ -18,9 +19,18 @@ docsRouter.get('/openapi.json', (_req, res) => {
 });
 
 // Only the two Swagger UI files the page loads; the package also ships a demo page and source maps.
+// Read once at start-up and served from memory, so a request never touches the file system.
 const swaggerUiDir = path.dirname(require.resolve('swagger-ui-dist/package.json'));
-for (const file of ['swagger-ui.css', 'swagger-ui-bundle.js']) {
-    docsRouter.get(`/docs/swagger-ui/${file}`, (_req, res, next) => res.sendFile(path.join(swaggerUiDir, file), { maxAge }, (err) => err && next(err)));
+for (const [file, type] of [
+    ['swagger-ui.css', 'text/css'],
+    ['swagger-ui-bundle.js', 'application/javascript'],
+] as const) {
+    const body = fs.readFileSync(path.join(swaggerUiDir, file));
+    docsRouter.get(`/docs/swagger-ui/${file}`, (_req, res) => {
+        res.type(type)
+            .set('Cache-Control', config.isProduction ? 'public, max-age=3600' : 'no-store')
+            .send(body);
+    });
 }
 // Express 5 matches "/docs" and "/docs/" alike: redirect only when the slash is really missing, so the
 // page's relative URLs resolve.

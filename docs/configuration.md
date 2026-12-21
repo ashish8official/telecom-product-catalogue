@@ -26,7 +26,7 @@ Hosted databases (Neon, Supabase and others): [hosted-postgres.md](hosted-postgr
 | `PGDATABASE` | Database name, when no URL is set. | text | catalogue_db |
 | `PGSSLMODE` | TLS mode when the URL has no sslmode. Every mode except disable and no-verify checks the certificate. | disable \| allow \| prefer \| require \| verify-ca \| verify-full \| no-verify | on for Neon and Supabase, off otherwise |
 | `PGSSLROOTCERT` | File holding the CA certificate of a provider with a private CA. | text | — |
-| `DATABASE_CA_CERT` | The same CA certificate as PEM text (\n escapes allowed), for platforms without files (Supabase, RDS, Aiven). | text | — |
+| `DATABASE_CA_CERT` | The same CA certificate as PEM text (\\n escapes allowed), for platforms without files (Supabase, RDS, Aiven). | text | — |
 | `PGPOOL_MAX` | Database connections per API process. | whole number 1–200 | 10 (3 on serverless platforms) |
 | `PG_CONNECT_TIMEOUT_MS` | How long to wait for a connection; hosted databases that scale to zero need a few seconds to wake. | whole number 1000–120000 | 15000 |
 | `PG_STATEMENT_TIMEOUT_MS` | Longest a single query may run. | whole number 1000–3600000 | 30000 |
