@@ -142,7 +142,7 @@ const actor = { type: 'SYSTEM', label: 'test' };
 describe('sign-in with Microsoft Entra ID (simulated)', () => {
     it('reports the sign-in mode publicly', async () => {
         const res = await request(app).get('/auth/mode');
-        expect(res.body).toEqual({ mode: 'oidc', apiKeysRequired: false, signIn: true, providerName: 'Microsoft' });
+        expect(res.body).toEqual({ mode: 'oidc', apiKeysRequired: false, signIn: true, providerName: 'Microsoft', readOnly: false });
     });
 
     it('starts the authorization-code flow with PKCE, state and nonce, in a protected cookie', async () => {

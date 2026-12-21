@@ -20,7 +20,8 @@
 
 ## Releases
 
-A release is created automatically each time CI passes on `main` (`.github/workflows/release.yml`). The
+Releases are manual only. The maintainer starts one from Actions → Release → Run workflow on `main`
+(`.github/workflows/release.yml`); merging or pushing never publishes anything by itself. The
 version follows Semantic Versioning, derived from the Conventional Commit messages: `feat!:` or a
 `BREAKING CHANGE` footer is a major release, `feat:` a minor one, anything else a patch. Each release has
 a changelog and a container image on GHCR with an SBOM and signed provenance. See [CHANGELOG.md](CHANGELOG.md).
@@ -46,5 +47,6 @@ gh label create "accepted" --color 0e8a16 --description "Agreed; ready to be wor
 gh label create "out of scope" --color cfd3d7 --description "Not something this catalogue will do" --force
 ```
 
-GitHub Pages (**Settings → Pages → Source: GitHub Actions**) publishes the documentation site, and
+GitHub Pages (**Settings → Pages → Source: GitHub Actions**) hosts the documentation site, which the
+maintainer publishes by hand (Actions → Docs → Run workflow), and
 **Settings → Code security** keeps private vulnerability reporting, Dependabot and code scanning on.

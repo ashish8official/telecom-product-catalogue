@@ -8,11 +8,13 @@ const READER_KEY = 'reader-key-bbbbbbbbbbbbbbbb';
 /** Loads a fresh app with API keys configured (config is read once at module load). */
 function appWithKeys() {
     process.env.API_KEYS = `${ADMIN_KEY}:${TENANT_A}:admin;${READER_KEY}:${TENANT_B}:reader`;
+    process.env.AUTH_MODE = 'keys'; // setupEnv defaults every suite to 'open'
     let loaded: any;
     jest.isolateModules(() => {
         loaded = require('../../app');
     });
     delete process.env.API_KEYS;
+    process.env.AUTH_MODE = 'open';
     return loaded.app;
 }
 

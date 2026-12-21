@@ -1,12 +1,13 @@
 name: Release
 
-# Every time CI passes on main: a new version (git tag + GitHub Release with a changelog), and a
-# container image on GHCR with an SBOM and signed provenance.
+# Manual only: run it from Actions → Release → Run workflow, on main. It never runs by itself, so
+# nothing is published without the maintainer's decision. Each run creates a new version (git tag +
+# GitHub Release with a changelog) and a container image on GHCR with an SBOM and signed provenance.
 #
 # Version: worked out from Conventional Commit messages since the last release
 # (.github/scripts/next-version.sh): "feat!:" / "BREAKING CHANGE" → major, "feat:" → minor, anything
-# else → patch. Nothing is committed back to main; the tag is the version. Run it by hand
-# (Actions → Release → Run workflow) to force a patch, minor or major bump.
+# else → patch. Nothing is committed back to main; the tag is the version. Choose patch, minor or
+# major when running it to override the automatic bump.
 #
 # Verify an image: gh attestation verify oci://ghcr.io/<owner>/<repo>:<version> --repo <owner>/<repo>
 
@@ -14,10 +15,6 @@ permissions:
   contents: read
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       bump:
@@ -33,16 +30,14 @@ concurrency:
 
 jobs:
   release:
-    # Only for green CI runs of pushes to main (not pull requests, not failed builds).
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    # Releases come only from main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     env:
-      SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.workflow_run.head_sha }}
+      SHA: ${{ github.sha }}
       BUMP: ${{ inputs.bump || 'auto' }}
     outputs:
       version: ${{ steps.next.outputs.version }}
