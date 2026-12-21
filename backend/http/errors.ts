@@ -20,8 +20,7 @@ export class AppError extends Error {
 export const badRequest = (message: string, details?: unknown) => new AppError(400, 'BAD_REQUEST', message, details);
 export const unauthorized = (message = 'Authentication required') => new AppError(401, 'UNAUTHORIZED', message);
 export const forbidden = (message = 'This operation is not allowed for your role', details?: unknown) => new AppError(403, 'FORBIDDEN', message, details);
-export const notFound = (what: string, id?: string) =>
-    new AppError(404, 'NOT_FOUND', id ? `${what} ${id} not found` : `${what} not found`);
+export const notFound = (what: string, id?: string) => new AppError(404, 'NOT_FOUND', id ? `${what} ${id} not found` : `${what} not found`);
 export const conflict = (message: string, details?: unknown) => new AppError(409, 'CONFLICT', message, details);
 export const unprocessable = (message: string, details?: unknown) => new AppError(422, 'UNPROCESSABLE', message, details);
 

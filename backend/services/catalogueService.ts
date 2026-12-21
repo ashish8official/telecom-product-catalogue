@@ -39,8 +39,7 @@ export const catalogueService = {
         return { ...catalogue, versions: await catalogueRepository.listVersions(pool, tenantId, id) };
     },
 
-    createCatalogue: (tenantId: string, input: { name: string; description?: string | null }) =>
-        catalogueRepository.createCatalogue(pool, tenantId, input),
+    createCatalogue: (tenantId: string, input: { name: string; description?: string | null }) => catalogueRepository.createCatalogue(pool, tenantId, input),
 
     async updateCatalogue(tenantId: string, id: string, input: { name?: string; description?: string | null }) {
         const updated = await catalogueRepository.updateCatalogue(pool, tenantId, id, input);

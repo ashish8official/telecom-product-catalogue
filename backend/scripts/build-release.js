@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Builds a self-contained, shareable release of the catalogue:
  *
@@ -78,7 +77,9 @@ fs.copyFileSync(path.join(repoDir, 'README.md'), path.join(out, 'README-DEVELOPE
 fs.copyFileSync(path.join(repoDir, 'LICENSE'), path.join(out, 'LICENSE'));
 
 // 4. Recipient-facing instructions and launchers.
-write(path.join(out, 'START-HERE.md'), `
+write(
+    path.join(out, 'START-HERE.md'),
+    `
 # Telecom Product Catalogue: ready-to-run build
 
 Build ${name}
@@ -105,18 +106,23 @@ the same launcher with \`seed\`: \`start.cmd seed\` or \`./start.sh seed\`.
 - Catalogue viewer (what a CRM sees over TMF620): http://localhost:3000/viewer/
 - TMF620 API: http://localhost:3000/productCatalogManagement/v5/productOffering
 
-Without API keys configured, the API runs in development mode and identifies the tenant with
-the \`x-tenant-id\` header. Set \`API_KEYS\` in \`backend/.env\` before exposing it to anyone else
-(see the comments in \`.env.example\`).
+- Interactive API docs: http://localhost:3000/docs/
+
+Out of the box (development, \`AUTH_MODE=dev\`) you sign in as one of the demo people the seed creates.
+Before exposing it to anyone else, set \`AUTH_MODE\` and \`API_KEYS\` in \`backend/.env\`
+(see the comments in \`.env.example\` and \`docs/configuration.md\`).
 
 ## More
 
 - \`README-DEVELOPERS.md\`: features, commands and API examples
 - \`docs/\`: architecture, domain model, pricing, TMF620 mapping
 - \`LICENSE\`: proprietary. Shared for evaluation only; no use, copying or redistribution without written permission
-`);
+`
+);
 
-write(path.join(out, 'start.cmd'), `
+write(
+    path.join(out, 'start.cmd'),
+    `
 @echo off
 setlocal
 cd /d "%~dp0backend"
@@ -130,9 +136,12 @@ if not exist .env (
 call npm run -s db:migrate || (pause & exit /b 1)
 if /i "%~1"=="seed" call npm run -s db:seed || (pause & exit /b 1)
 call npm start
-`.replace(/\n/g, '\r\n'));
+`.replace(/\n/g, '\r\n')
+);
 
-write(path.join(out, 'start.sh'), `
+write(
+    path.join(out, 'start.sh'),
+    `
 #!/usr/bin/env sh
 set -e
 cd "$(dirname "$0")/backend"
@@ -145,7 +154,8 @@ fi
 npm run -s db:migrate
 if [ "$1" = "seed" ]; then npm run -s db:seed; fi
 exec npm start
-`);
+`
+);
 fs.chmodSync(path.join(out, 'start.sh'), 0o755);
 
 // 5. Safety: nothing secret may leave.

@@ -75,8 +75,16 @@ export async function dropTenant(tenantId: string): Promise<void> {
     await pool.query('DELETE FROM price_override WHERE tenant_id = $1', t);
     await pool.query('DELETE FROM catalogue WHERE tenant_id = $1', t);
     for (const table of [
-        'journal_mapping', 'journal_configuration', 'tax_mapping', 'tax_configuration', 'policy_rule', 'policy_schema',
-        'offering_category', 'charge_specification', 'service_specification', 'product_specification',
+        'journal_mapping',
+        'journal_configuration',
+        'tax_mapping',
+        'tax_configuration',
+        'policy_rule',
+        'policy_schema',
+        'offering_category',
+        'charge_specification',
+        'service_specification',
+        'product_specification',
     ]) {
         await pool.query(`DELETE FROM ${table} WHERE tenant_id = $1`, t);
     }
@@ -96,21 +104,44 @@ export async function buildDraftCatalogue(tenantId: string) {
     };
     await api.put(`${API}/currencies/USD`, { currency_name: 'US Dollar' });
     const region = ok(await api.post(`${API}/markets`, { market_code: 'EMEA', market_name: 'EMEA', market_type: 'GROUP', is_pricing_market: false }));
-    const country = ok(await api.post(`${API}/markets`, {
-        market_code: 'UK', market_name: 'United Kingdom', parent_market_id: region.id, timezone: 'Europe/London', default_currency_code: 'USD',
-    }));
-    const city = ok(await api.post(`${API}/markets`, {
-        market_code: 'LONDON', market_name: 'London', parent_market_id: country.id, market_type: 'CITY', timezone: 'Europe/London', default_currency_code: 'USD',
-    }));
+    const country = ok(
+        await api.post(`${API}/markets`, {
+            market_code: 'UK',
+            market_name: 'United Kingdom',
+            parent_market_id: region.id,
+            timezone: 'Europe/London',
+            default_currency_code: 'USD',
+        })
+    );
+    const city = ok(
+        await api.post(`${API}/markets`, {
+            market_code: 'LONDON',
+            market_name: 'London',
+            parent_market_id: country.id,
+            market_type: 'CITY',
+            timezone: 'Europe/London',
+            default_currency_code: 'USD',
+        })
+    );
     const spec = ok(await api.post(`${API}/product-specifications`, { spec_code: 'BROADBAND', spec_name: 'Broadband' }));
-    const charge = ok(await api.post(`${API}/charge-specifications`, {
-        charge_code: 'RC_MONTHLY', charge_name: 'Monthly fee', charge_priority: 10, charge_type: 'RECURRING', charge_period: 'MONTH',
-    }));
+    const charge = ok(
+        await api.post(`${API}/charge-specifications`, {
+            charge_code: 'RC_MONTHLY',
+            charge_name: 'Monthly fee',
+            charge_priority: 10,
+            charge_type: 'RECURRING',
+            charge_period: 'MONTH',
+        })
+    );
     const catalogue = ok(await api.post(`${API}/catalogues`, { name: 'Test Catalogue' }));
     const version = ok(await api.post(`${API}/versions`, { catalogue_id: catalogue.id, version: 'v1' }));
-    const offering = ok(await api.post(`${API}/offerings`, {
-        catalogue_version_id: version.id, product_specification_id: spec.id, offering_name: 'Fibre 500',
-    }));
+    const offering = ok(
+        await api.post(`${API}/offerings`, {
+            catalogue_version_id: version.id,
+            product_specification_id: spec.id,
+            offering_name: 'Fibre 500',
+        })
+    );
     ok(await api.post(`${API}/offerings/${offering.id}/charges`, { charge_spec_id: charge.id }));
     const rate = ok(await api.put(`${API}/offerings/${offering.id}/rates`, { charge_spec_id: charge.id, market_id: country.id, amount: '30.00' }), 200);
     return { api, ok, markets: { region, country, city }, spec, charge, catalogue, version, offering, rateId: rate.id as string };

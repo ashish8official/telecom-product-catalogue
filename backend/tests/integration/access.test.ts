@@ -7,10 +7,9 @@ afterAll(closePool);
 const actor = { type: 'SYSTEM' as const, label: 'test' };
 
 async function auditFor(tenantId: string) {
-    const res = await pool.query(
-        `SELECT action, actor_type, actor_label, after_json, before_json FROM audit_event WHERE tenant_id = $1 ORDER BY id`,
-        [tenantId]
-    );
+    const res = await pool.query(`SELECT action, actor_type, actor_label, after_json, before_json FROM audit_event WHERE tenant_id = $1 ORDER BY id`, [
+        tenantId,
+    ]);
     return res.rows;
 }
 
@@ -34,11 +33,21 @@ describe('access control: role grants (phase 1)', () => {
         const r = await grantRole({ tenantId: tenant, email: asha(), roleCode: 'pricing_manager', actor });
         expect(r).toEqual({ status: 'GRANTED', pending: false, roleCode: 'pricing_manager' });
         const overview = await listAccess(pool, tenant);
-        expect(overview.roles.map((x) => x.code)).toEqual(
-            ['approver', 'finance', 'operator_admin', 'pricing_manager', 'product_manager', 'release_manager', 'viewer']
-        );
-        expect(overview.roles.find((x) => x.code === 'pricing_manager')!.permissions)
-            .toEqual(['catalogue.read', 'price.edit', 'quote.run', 'specialPrice.manage']);
+        expect(overview.roles.map((x) => x.code)).toEqual([
+            'approver',
+            'finance',
+            'operator_admin',
+            'pricing_manager',
+            'product_manager',
+            'release_manager',
+            'viewer',
+        ]);
+        expect(overview.roles.find((x) => x.code === 'pricing_manager')!.permissions).toEqual([
+            'catalogue.read',
+            'price.edit',
+            'quote.run',
+            'specialPrice.manage',
+        ]);
     });
 
     it('links a grant to a signed-in person by email, case-insensitively, and is idempotent', async () => {

@@ -1,0 +1,82 @@
+/* The page around Swagger UI. Swagger UI is light-only, so the page is too. */
+:root {
+    color-scheme: light;
+    --docs-ink: #1b1f24;
+    --docs-muted: #57606a;
+    --docs-line: #d8dee4;
+    --docs-accent: #0b5cad;
+    --docs-note: #fff8e5;
+}
+
+body {
+    margin: 0;
+    background: #ffffff;
+    color: var(--docs-ink);
+    font-family:
+        system-ui,
+        -apple-system,
+        'Segoe UI',
+        Roboto,
+        sans-serif;
+}
+
+.docs-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 24px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--docs-line);
+}
+
+.docs-brand {
+    color: var(--docs-ink);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.docs-brand span {
+    color: var(--docs-muted);
+    font-weight: 400;
+}
+
+.docs-bar nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+}
+
+.docs-bar nav a {
+    color: var(--docs-accent);
+    font-size: 14px;
+    text-decoration: none;
+}
+
+.docs-bar nav a:hover,
+.docs-bar nav a:focus-visible {
+    text-decoration: underline;
+}
+
+.docs-note {
+    margin: 16px auto 0;
+    max-width: 1420px;
+    box-sizing: border-box;
+    padding: 10px 20px;
+    background: var(--docs-note);
+    border-left: 3px solid #d4a72c;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.docs-note[hidden] {
+    display: none;
+}
+
+@media (max-width: 600px) {
+    .docs-bar,
+    .docs-note {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+}

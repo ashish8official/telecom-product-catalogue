@@ -69,21 +69,27 @@ function treeOrder(rows: MarketRow[]): MarketRow[] {
     return out;
 }
 
-tmf674Router.get('/geographicSite', asyncHandler(async (req, res) => {
-    const { limit, offset } = pagination(req.query);
-    const name = optionalString(req.query.name, 'name')?.toLowerCase();
-    const status = optionalString(req.query.status, 'status')?.toLowerCase();
-    const parent = req.query['siteRelationship.id'] === undefined ? undefined : parseId(req.query['siteRelationship.id'], 'siteRelationship.id');
-    const base = baseUrl(req);
-    const sites = treeOrder(await markets.list(pool, t(req)))
-        .filter((m) => (parent === undefined || m.parent_market_id === parent) && (!name || m.market_name.toLowerCase().includes(name)))
-        .map((m) => toGeographicSite(base, m))
-        .filter((s) => !status || s.status === status);
-    sendList(req, res, sites.slice(offset, offset + limit) as any[], sites.length);
-}));
+tmf674Router.get(
+    '/geographicSite',
+    asyncHandler(async (req, res) => {
+        const { limit, offset } = pagination(req.query);
+        const name = optionalString(req.query.name, 'name')?.toLowerCase();
+        const status = optionalString(req.query.status, 'status')?.toLowerCase();
+        const parent = req.query['siteRelationship.id'] === undefined ? undefined : parseId(req.query['siteRelationship.id'], 'siteRelationship.id');
+        const base = baseUrl(req);
+        const sites = treeOrder(await markets.list(pool, t(req)))
+            .filter((m) => (parent === undefined || m.parent_market_id === parent) && (!name || m.market_name.toLowerCase().includes(name)))
+            .map((m) => toGeographicSite(base, m))
+            .filter((s) => !status || s.status === status);
+        sendList(req, res, sites.slice(offset, offset + limit) as any[], sites.length);
+    })
+);
 
-tmf674Router.get('/geographicSite/:id', asyncHandler(async (req, res) => {
-    const row = await markets.get(pool, t(req), parseId(req.params.id));
-    if (!row) throw notFound('GeographicSite', req.params.id as string);
-    res.json(project(req, toGeographicSite(baseUrl(req), row) as any));
-}));
+tmf674Router.get(
+    '/geographicSite/:id',
+    asyncHandler(async (req, res) => {
+        const row = await markets.get(pool, t(req), parseId(req.params.id));
+        if (!row) throw notFound('GeographicSite', req.params.id as string);
+        res.json(project(req, toGeographicSite(baseUrl(req), row) as any));
+    })
+);

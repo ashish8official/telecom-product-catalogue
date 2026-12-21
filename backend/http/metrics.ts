@@ -11,7 +11,11 @@ const DB_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5];
 
 class Histogram {
     private readonly series = new Map<string, { labels: Record<string, string>; counts: number[]; sum: number; count: number }>();
-    constructor(readonly name: string, readonly help: string, private readonly buckets: number[]) {}
+    constructor(
+        readonly name: string,
+        readonly help: string,
+        private readonly buckets: number[]
+    ) {}
 
     observe(labels: Record<string, string>, seconds: number): void {
         const key = JSON.stringify(labels);
@@ -41,7 +45,10 @@ class Histogram {
 
 class Counter {
     private readonly series = new Map<string, { labels: Record<string, string>; value: number }>();
-    constructor(readonly name: string, readonly help: string) {}
+    constructor(
+        readonly name: string,
+        readonly help: string
+    ) {}
 
     inc(labels: Record<string, string> = {}, by = 1): void {
         const key = JSON.stringify(labels);

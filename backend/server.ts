@@ -2,8 +2,10 @@ import { app } from './app';
 import { config } from './config';
 import { closePool, pingDatabase } from './db/pool';
 import { logger } from './http/logger';
+import { logStartup } from './startup';
 
 async function start(): Promise<void> {
+    logStartup();
     try {
         await pingDatabase();
     } catch (err: any) {
@@ -14,11 +16,9 @@ async function start(): Promise<void> {
     const server = app.listen(config.port, () => {
         logger.info('product catalogue listening', {
             port: config.port,
-            database: config.db.database,
-            auth: config.apiKeys.size ? `${config.apiKeys.size} API key(s)` : 'development mode (x-tenant-id header, no API keys)',
             admin: `http://localhost:${config.port}/admin/`,
             viewer: `http://localhost:${config.port}/viewer/`,
-            tmf620: `http://localhost:${config.port}/productCatalogManagement/v5/`,
+            apiDocs: `http://localhost:${config.port}/docs/`,
         });
     });
 

@@ -32,8 +32,7 @@ export interface AuditItem {
     changes: { field: string; before: unknown; after: unknown }[];
 }
 
-const clean = (row: Record<string, unknown> | null) =>
-    row ? Object.fromEntries(Object.entries(row).filter(([k]) => !NOISE.has(k))) : null;
+const clean = (row: Record<string, unknown> | null) => (row ? Object.fromEntries(Object.entries(row).filter(([k]) => !NOISE.has(k))) : null);
 
 function diff(before: Record<string, unknown> | null, after: Record<string, unknown> | null) {
     if (!before || !after) return [];

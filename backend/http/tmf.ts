@@ -10,7 +10,15 @@ export const baseUrl = (req: Request): string => config.publicBaseUrl ?? `${req.
 export function project<T extends Record<string, unknown>>(req: Request, resource: T): Partial<T> {
     const fields = typeof req.query.fields === 'string' ? req.query.fields : undefined;
     if (!fields) return resource;
-    const keep = new Set(['id', 'href', '@type', ...fields.split(',').map((f) => f.trim()).filter(Boolean)]);
+    const keep = new Set([
+        'id',
+        'href',
+        '@type',
+        ...fields
+            .split(',')
+            .map((f) => f.trim())
+            .filter(Boolean),
+    ]);
     return Object.fromEntries(Object.entries(resource).filter(([k]) => keep.has(k))) as Partial<T>;
 }
 

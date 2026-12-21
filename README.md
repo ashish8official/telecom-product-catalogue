@@ -1,5 +1,11 @@
 # Telecom Product Catalogue
 
+[![CI](https://github.com/ashish8official/telecom-product-catalogue/actions/workflows/ci.yml/badge.svg)](https://github.com/ashish8official/telecom-product-catalogue/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/ashish8official/telecom-product-catalogue/actions/workflows/codeql.yml/badge.svg)](https://github.com/ashish8official/telecom-product-catalogue/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/ashish8official/telecom-product-catalogue/badge)](https://securityscorecards.dev/viewer/?uri=github.com/ashish8official/telecom-product-catalogue)
+[![Release](https://img.shields.io/github/v/release/ashish8official/telecom-product-catalogue?sort=semver)](https://github.com/ashish8official/telecom-product-catalogue/releases)
+[![Docs](https://github.com/ashish8official/telecom-product-catalogue/actions/workflows/docs.yml/badge.svg)](https://ashish8official.github.io/telecom-product-catalogue/)
+
 A multi-tenant, multi-market product catalogue for telecom operators. It defines **what can be sold, to whom, where and for how much**, and publishes it through **TM Forum Open APIs** (TMF620, TMF674), so any CRM, order-management or billing system can use it without knowing the internal schema.
 
 It covers commercial configuration only. Subscribers, usage and provisioning belong to the systems around it.
@@ -7,6 +13,19 @@ It covers commercial configuration only. Subscribers, usage and provisioning bel
 > **Proprietary, source-available.** The code is public so that it can be evaluated. It is **not open source**: you may read it and run it locally to evaluate it, but you may not use, copy, modify or redistribute it without written permission. See [LICENSE](LICENSE) and [Licence and contact](#licence-and-contact).
 
 ![Administration overview](docs/images/admin-overview.jpg)
+
+## Live demo
+
+A public, read-only deployment: **_link coming soon_** <!-- Replace with the deployment URL, e.g. https://your-project.vercel.app -->
+
+| Open | To |
+|---|---|
+| `/docs/` | Try the TMF620, TMF674 and quote APIs in the browser (interactive API docs) |
+| `/viewer/` | Browse plans and prices the way a CRM sees them |
+| `/admin/` | Look around the administration console (read-only) |
+| `/openapi.json` | Import the API description into Postman or a code generator |
+
+Reads and quotes work for the three demo operators; changes are refused. To host your own: [docs/deploy-vercel.md](docs/deploy-vercel.md).
 
 ## Highlights
 
@@ -42,21 +61,17 @@ It covers commercial configuration only. Subscribers, usage and provisioning bel
 
 ## Quick start
 
-You need **Node.js 20+** and **PostgreSQL 14+**.
+You need **Node.js 22** (see `.nvmrc`; 20 or newer works) and **PostgreSQL 14+**. All commands run from the repository root.
 
 ```bash
-cd backend
+npm run setup
 ```
 
 ```bash
-npm ci
+cp backend/.env.example backend/.env
 ```
 
-```bash
-cp .env.example .env
-```
-
-Set your PostgreSQL connection in `backend/.env`, then create the tables, load the demo data and start:
+Set your PostgreSQL connection in `backend/.env` (`npm run config:check` shows what is used), then create the tables, load the demo data and start:
 
 ```bash
 npm run db:migrate
@@ -67,29 +82,32 @@ npm run db:seed
 ```
 
 ```bash
-npm start
+npm run dev
 ```
 
 | App | URL |
 |---|---|
 | Administration console | http://localhost:3000/admin/ |
 | Catalogue viewer | http://localhost:3000/viewer/ |
+| Interactive API docs | http://localhost:3000/docs/ (description: `/openapi.json`) |
 | TMF620 API | http://localhost:3000/productCatalogManagement/v5/productOffering |
 | TMF674 API | http://localhost:3000/geographicSiteManagement/v5/geographicSite |
 
-The port comes from `PORT` in `.env`. A **Docker** setup is included:
+The port comes from `PORT` in `backend/.env` (default 3000). A **Docker** setup is included; it reads the same `backend/.env` and listens on 127.0.0.1 only:
 
 ```bash
 docker compose up --build
 ```
 
 ```bash
-docker compose exec api npm run db:seed
+docker compose exec api node dist/scripts/db.js seed
 ```
+
+No local PostgreSQL? `npm run test:docker` runs every test suite in Docker.
 
 ### Try the roles with demo people
 
-To see the console as different people, add `AUTH_MODE=dev` to `backend/.env` and restart. `npm run db:seed` also creates the demo people. On `/admin/`, choose one:
+Out of the box (`AUTH_MODE=dev`) you sign in as one of the demo people that `npm run db:seed` creates. On `/admin/`, choose one:
 
 | Person | Roles | Try this |
 |---|---|---|
@@ -114,7 +132,7 @@ npm run db:baseline -- 016
 npm run db:migrate
 ```
 
-Migration 023 creates the database role `catalogue_app` that row-level security is built on. The user that runs migrations needs the right to create roles (a superuser does). The user the API logs in as must be a superuser or a member of `catalogue_app` (see [docs/operations.md](docs/operations.md)).
+Migration 023 creates the database role `catalogue_app` that row-level security is built on. The user that runs migrations needs the right to create roles (a superuser does). The user the API logs in as must be a superuser or a member of `catalogue_app`; `db:migrate` grants that membership when the user may (see [docs/operations.md](docs/operations.md) and, for Neon or Supabase, [docs/hosted-postgres.md](docs/hosted-postgres.md)).
 
 ## Demo data
 
@@ -158,13 +176,17 @@ Tables sort by clicking a column header. A light, dark or system theme can be ch
 
 ## APIs
 
-Every request names its operator (tenant). With the default `AUTH_MODE=open` (development only, used when no `API_KEYS` are set), that is a header:
+The easiest way to explore them is the interactive docs at `/docs/` on a running server.
+
+Every request names its operator (tenant). Systems such as a CRM send `x-api-key: <key>` (or `Authorization: Bearer <key>`): the key decides the operator and whether the caller may write, and works in every mode. People use the console with Entra ID sign-in (`AUTH_MODE=oidc`), or as demo people in development (`AUTH_MODE=dev`, the default). Every route needs a permission; a refusal (403) names the one that was missing.
+
+For quick experiments with `curl`, opt in to `AUTH_MODE=open` in `backend/.env` (development only): the operator is then just a header.
 
 ```bash
 curl -H "x-tenant-id: 37000000-0000-4000-a000-000000000000" "http://localhost:3000/productCatalogManagement/v5/productOffering"
 ```
 
-Systems such as a CRM send `x-api-key: <key>` instead: the key decides the operator and whether the caller may write, and works in every mode. People use the console with Entra ID sign-in (`AUTH_MODE=oidc`). Every route needs a permission; a refusal (403) names the one that was missing.
+The examples below use that header; with an API key, send `x-api-key` instead.
 
 ### TMF620 Product Catalog Management v5
 
@@ -253,43 +275,70 @@ Baseline on a developer laptop (one API process, 25 concurrent clients): 320–7
 
 ## Configuration
 
-Set in `backend/.env` (see `backend/.env.example`):
+Set in `backend/.env` (start from `backend/.env.example`) or as environment variables. Invalid values stop the server with every problem listed.
 
-| Variable | Purpose |
-|---|---|
-| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Database connection (or `DATABASE_URL`) |
-| `PORT` | HTTP port |
-| `API_KEYS` | `key:tenant-uuid:admin\|reader` entries separated by `;`. Required when `NODE_ENV=production` |
-| `PUBLIC_BASE_URL` | Base URL used in API `href` values |
-| `CORS_ORIGINS` | Extra browser origins allowed to call the API |
-| `LOG_LEVEL` | `debug`, `info`, `warn`, `error`, `silent` |
-| `AUTH_MODE` | `oidc` (Entra ID sign-in), `dev` (demo people), `keys` (API keys only), `open` (development only). See [docs/access-control.md](docs/access-control.md) |
-| `FOUR_EYES_ON_RELEASE` | `false` lets someone who changed a version still release it (approval always needs a second person). Default `true` |
-| `METRICS_TOKEN` | Token Prometheus must send to read `/metrics`; required in production |
-| `LOG_SLOW_QUERY_MS` | Queries slower than this are logged and counted (default 500) |
-| `DB_APP_ROLE` | Database role each request runs as for row-level security (default `catalogue_app`) |
-| `PGPOOL_MAX` | Database connections per API process (default 10) |
+<!-- config-table:start -->
+<!-- Generated from backend/env/variables.ts by `npm run config:docs`: edit that file, not this one. -->
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `DATABASE_URL` | Connection URL. With a URL set, the PG* connection settings below are ignored. Neon, Supabase and other hosted servers: docs/hosted-postgres.md. | — |
+| `PGHOST` | Server host, when no URL is set. | localhost |
+| `PGPORT` | Server port. The PostgreSQL started by docker-compose.yml is published on 5433. | 5432 |
+| `PGUSER` | User name. | postgres |
+| `PGPASSWORD` | Password. | — |
+| `PGDATABASE` | Database name, when no URL is set. | catalogue_db |
+| `PGSSLMODE` | TLS mode when the URL has no sslmode. Every mode except disable and no-verify checks the certificate. | on for Neon and Supabase, off otherwise |
+| `DATABASE_CA_CERT` | The same CA certificate as PEM text (\\n escapes allowed), for platforms without files (Supabase, RDS, Aiven). | — |
+| `PGPOOL_MAX` | Database connections per API process. | 10 (3 on serverless platforms) |
+| `NODE_ENV` | production turns on the production safeguards (no open or dev sign-in, Secure cookies, HSTS, hidden /metrics). | development |
+| `PORT` | HTTP port. | 3000 |
+| `PUBLIC_BASE_URL` | Externally visible base URL for API href values and secure cookies. Derived from each request when unset. | — |
+| `CORS_ORIGINS` | Extra browser origins allowed to call the API. The bundled apps are same-origin and need none. | — |
+| `TRUST_PROXY` | Proxies trusted to set X-Forwarded-* (client address, https): true, false, a hop count, or addresses and subnets. | loopback (every hop on Vercel) |
+| `LOG_LEVEL` | Lowest level written to the log. | info (silent in tests) |
+| `AUTH_MODE` | How callers are identified. dev: "sign in as" a demo person (development). oidc: Microsoft Entra ID. keys: API keys only. demo: public read-only demo. open: no sign-in, x-tenant-id trusted (development, opt-in). docs/access-control.md. | dev; keys when API_KEYS is set; required in production |
+| `API_KEYS` | Keys for systems such as a CRM; each decides the operator and whether it may write. Work in every mode. Required for AUTH_MODE=keys. | — |
+| `FOUR_EYES_ON_RELEASE` | false lets someone who changed a version still release it. Approval always needs a second person. | true |
+| `DEMO_TENANT_IDS` | Operators AUTH_MODE=demo serves; every other operator is refused. docs/deploy-vercel.md. | the three seeded demo operators |
+| `METRICS_TOKEN` | Bearer token Prometheus sends to read /metrics. Without it /metrics is hidden in production. docs/operations.md. | — |
+
+Every variable, with formats and defaults: [docs/configuration.md](docs/configuration.md). Secrets can also be read from
+a file (`NAME_FILE`). Check a configuration with `npm run config:check`.
+<!-- config-table:end -->
 
 ## Development
 
-All commands run in `backend/`.
+Day-to-day commands run from the repository root; the rest run in `backend/`. Setup and conventions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Command | What it does |
 |---|---|
-| `npm start` | Run the API and both web apps |
-| `npm test` | Unit and API tests (Jest, 154 tests). Uses a separate `catalogue_test` database, created and seeded automatically |
+| `npm run setup` | Install the tooling and the backend |
+| `npm run dev` / `npm start` | Run the API and the web apps (`dev` restarts on changes) |
+| `npm test` | Unit and API tests (Jest). Uses a separate `catalogue_test` database, created and seeded automatically |
+| `npm run test:coverage` | The same, with a coverage report in `backend/coverage/` |
 | `npm run test:db` | SQL constraint tests, each rolled back |
-| `npm run typecheck` | TypeScript check |
-| `npm run db:migrate` / `db:rollback [n]` / `db:status` | Database migrations |
+| `npm run test:docker` | Every suite in Docker, no local PostgreSQL needed |
+| `npm run check` | Types, ESLint, Prettier and the generated config docs, as CI runs them |
+| `npm run lint:fix` / `npm run format` | Fix lint and formatting automatically |
+| `npm run db:migrate` / `db:seed` / `db:reset` / `db:check` | Migrations, demo data, rebuild a local database, readiness report |
+| `npm run config:check` / `config:docs` | Effective configuration (secrets masked) / regenerate the configuration docs |
+| `npm run changelog` | What the next release will contain |
+| `npm run docs:serve` | The documentation site locally (`pip install -r docs/requirements.txt` first) |
+
+In `backend/`:
+
+| Command | What it does |
+|---|---|
+| `npm run db:rollback [n]` / `db:status` | Revert migrations / list them |
 | `npm run db:verify-rollback` | Applies, reverts and re-applies every migration on a scratch database |
-| `npm run db:seed` | Load the demo operators |
 | `npm run smoke -- <url>` | Post-deploy checks against a running server |
 | `npm run load-test -- --url <url> --key <reader key>` | Load test with response-time targets; reads only. See [docs/operations.md](docs/operations.md) |
 | `npm run access:grant -- --tenant <id> --email <email> --role <role>` | Give a person a role in an operator (also `access:revoke`, `access:list`). See [docs/access-control.md](docs/access-control.md) |
 | `npm run db:seed -- --file 018_demo_users.sql` | Load only the demo people for `AUTH_MODE=dev` sign-in (keeps your catalogue data) |
 | `npm run build:release` | Self-contained zip in `release/` (compiled code + dependencies) for sharing |
 
-CI (GitHub Actions) runs a production-dependency audit, the type check, the rollback check, the SQL tests and the Jest suite on every pull request, plus CodeQL and dependency review.
+CI (GitHub Actions) runs lint, formatting, the type check, a config-docs drift check, a production-dependency audit, the rollback check, the SQL tests, the Jest suite with coverage and a Docker build on every pull request, plus CodeQL, dependency review and OpenSSF Scorecard. Each green build on `main` becomes a release ([CHANGELOG.md](CHANGELOG.md)).
 
 ```
 backend/    API server: api/ (tmf620, tmf674, internal), services/, repositories/, domain/, db/, tests/
@@ -303,13 +352,14 @@ docker/     Dockerfile, monitoring/ (Prometheus, alert rules, Alertmanager, Graf
 
 | Area | What is in place |
 |---|---|
-| Tests | 154 Jest unit and API tests; 20 SQL constraint test files run inside rolled-back transactions; every migration proven reversible (`db:verify-rollback`) |
+| Tests | Jest unit and API tests with a coverage report on every CI run; 21 SQL constraint test files run inside rolled-back transactions; every migration proven reversible (`db:verify-rollback`) |
+| Code quality | ESLint and Prettier checked in CI; `.editorconfig`; configuration validated by one zod schema with generated docs |
 | Database integrity | Constraints, composite tenant foreign keys, immutability triggers on released versions, cycle checks on offering relationships, row-level security on all 28 tenant tables |
 | Security | Entra ID (OIDC) sign-in, per-route permissions, hashed API keys and sessions, four-eyes approval, full audit trail, secrets only in environment variables. See [SECURITY.md](SECURITY.md) |
-| Supply chain | CI blocks high or critical advisories in production dependencies; Dependabot updates; dependency review blocks vulnerable or copyleft-licensed additions; GitHub Actions pinned to commit SHAs with read-only tokens |
+| Supply chain | CI blocks high or critical advisories in production dependencies; Dependabot updates (npm, Actions, Docker, docs); dependency review blocks vulnerable or copyleft-licensed additions; GitHub Actions pinned to commit SHAs with read-only tokens; OpenSSF Scorecard; release images on GHCR with an SBOM and signed provenance (`gh attestation verify`) |
 | Static analysis | TypeScript strict type check; CodeQL (`security-extended`) on every pull request and weekly |
 | Operability | Health and readiness endpoints, Prometheus metrics, 8 alert rules, Grafana dashboard, structured logs, load test with targets |
-| Architecture discipline | A written rule book ([AGENTS.md](AGENTS.md)): TMF shapes stay in the adapter layer, every schema change ships with rollback and tests |
+| Architecture discipline | A written rule book ([AGENTS.md](AGENTS.md)) and [decision records](docs/adr/index.md): TMF shapes stay in the adapter layer, every schema change ships with rollback and tests |
 
 Built with AI-assisted development tooling, under the author's design, direction and review.
 
@@ -325,15 +375,20 @@ Planned or under consideration. None of this is implemented yet.
 
 ## Documentation
 
+The documentation is also published as a site: **[ashish8official.github.io/telecom-product-catalogue](https://ashish8official.github.io/telecom-product-catalogue/)**.
+
 - [User guide: roles, review and change history](docs/user-guide.md)
+- [Configuration reference](docs/configuration.md) · [Architecture decision records](docs/adr/index.md)
 - [Architecture](docs/architecture.md) · [Domain model](docs/domain-model.md) · [Constraints](docs/constraints.md)
 - [Access control](docs/access-control.md) · [Entra ID setup](docs/entra-id-setup.md)
 - [Operations: row-level security, monitoring, load testing](docs/operations.md)
+- [Deploying a read-only demo on Vercel](docs/deploy-vercel.md) · API description at `/openapi.json`, interactive docs at `/docs/`
+- [Hosted PostgreSQL: Neon, Supabase and others](docs/hosted-postgres.md) · `npm run db:check` for a readiness report
 - [Pricing engine](docs/pricing-engine.md) · [Resolution engine](docs/resolution-engine.md)
 - [Market resolution](docs/market-resolution.md) · [Policy engine](docs/policy-engine.md)
 - [TM Forum alignment](docs/tmforum-alignment.md) · [Seed data](docs/seed-fixture.md)
 - [AGENTS.md](AGENTS.md): the architecture rules this code follows
-- [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
+- [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [GOVERNANCE.md](GOVERNANCE.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ## TM Forum note
 

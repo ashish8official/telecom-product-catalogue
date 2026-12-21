@@ -7,11 +7,7 @@ export interface PolicyResult {
     evaluated_rules: any[];
 }
 
-export async function resolve_policy(
-    pool: Db,
-    context: ResolutionContext,
-    mode: 'ALL' | 'ANY' = 'ALL'
-): Promise<PolicyResult> {
+export async function resolve_policy(pool: Db, context: ResolutionContext, mode: 'ALL' | 'ANY' = 'ALL'): Promise<PolicyResult> {
     const { tenant_id, offering_id, context_json = {}, effective_at, market_id } = context;
 
     // 1. Fetch mapped policies
@@ -50,20 +46,20 @@ export async function resolve_policy(
         // 3. Evaluate basic JSON match logic
         for (const [key, expectedValue] of Object.entries(ruleJson)) {
             if (key === 'time_window' && typeof expectedValue === 'object' && expectedValue !== null) {
-                const { start, end } = expectedValue as { start: string, end: string };
+                const { start, end } = expectedValue as { start: string; end: string };
                 // Timezone aware check
                 const formatter = new Intl.DateTimeFormat('en-US', {
                     timeZone: timezone,
                     hour: '2-digit',
                     minute: '2-digit',
-                    hour12: false
+                    hour12: false,
                 });
                 const localTimeString = formatter.format(effective_at);
                 const localMinutes = parseTimeToMinutes(localTimeString);
                 const startMinutes = parseTimeToMinutes(start);
                 const endMinutes = parseTimeToMinutes(end);
 
-                let isWithin = false;
+                let isWithin: boolean;
                 if (startMinutes <= endMinutes) {
                     isWithin = localMinutes >= startMinutes && localMinutes <= endMinutes;
                 } else {
@@ -97,7 +93,7 @@ export async function resolve_policy(
     return {
         passed: finalPassed,
         failed_rule_ids: failedRuleIds,
-        evaluated_rules: evaluatedRules
+        evaluated_rules: evaluatedRules,
     };
 }
 

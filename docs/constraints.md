@@ -6,6 +6,7 @@ Where each rule is enforced. "DB" means a constraint or trigger that holds for e
 |---|---|---|---|
 | Every catalogue table carries `tenant_id`; children reference parents by `(tenant_id, id)` composite FKs, so cross-tenant links are impossible | ✔ (003+) | queries always filter by tenant | test_003, tmf620 isolation tests |
 | An API request sees and writes only its operator's rows, even with an unfiltered query (row-level security; requests run as `catalogue_app` with `app.tenant_id`) | ✔ policies (023) | `runAsActor` sets role and operator per request; late queries after the request ends are refused | test_023, rls tests |
+| Hosted providers' HTTP data API roles (`anon`, `anonymous`, `authenticated`) have no access to any catalogue table, including the global ones row-level security cannot cover (`app_user`, `user_session`) | ✔ `revoke_data_api_access()` (024), also for later tables | `db:check` reports any remaining access | test_024 |
 | Catalogue version status only moves DRAFT → APPROVED → RELEASED → RETIRED | ✔ trigger (001) | `catalogueService.transition` | test_001, lifecycle tests |
 | Version content is editable only while DRAFT | ✔ triggers (019), SQLSTATE `CV001` | `assertDraft` / `editableOffering` | test_019, lifecycle tests |
 | Definitions used by a locked version are frozen (lifecycle fields excepted) | ✔ triggers (019) | — | test_019 |

@@ -41,9 +41,17 @@ database/backups/
 # Release builds (npm run build:release)
 release/
 
+# Vercel: local project link and build output (vercel.json, docs/deploy-vercel.md)
+.vercel/
+vercel-static/
+
 # Local-only working files (not part of the product)
 PUBLIC_READINESS_AUDIT.md
 PR_DESCRIPTION.md
 .claude/
 .env.keys
 *.dump
+
+# Test coverage (npm run test:coverage) and the built docs site (mkdocs build)
+coverage/
+/site/

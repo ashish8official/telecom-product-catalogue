@@ -29,7 +29,8 @@ A modular monolith on PostgreSQL. The TMF620 adapter is the only externally faci
 | Repositories | `backend/repositories/` | SQL. Every statement is filtered by `tenant_id`, and row-level security enforces it again |
 | Database access | `backend/db/pool.ts` | One connection per API request, switched to the `catalogue_app` role with the operator and the acting person set (`runAsActor`) |
 | Database | `database/` | Migrations (with rollbacks), SQL constraint tests, seed |
-| UIs | `frontend/` | Static, no build step, served by the API on the same origin |
+| UIs | `frontend/` | Static, no build step, served by the API on the same origin (admin console, viewer, API docs) |
+| Hosting | `vercel.json`, `api/index.js` | Optional: the whole app as one Vercel function ([deploy-vercel.md](deploy-vercel.md)) |
 
 ## Tenancy and authentication
 
@@ -43,6 +44,11 @@ How callers are identified (`AUTH_MODE`; details in [access-control.md](access-c
 - **Demo people** (`dev`): the same, with a list of demo users instead of Entra ID. Refused in production.
 - **Systems**: an API key (`x-api-key` or `Authorization: Bearer`) in any mode. The key decides the operator and the role (`admin` or `reader`); a conflicting `x-tenant-id` header is rejected with 403.
 - **Open** (`open`, development only): the `x-tenant-id` header is trusted and the caller can do everything.
+- **Public demo** (`demo`): no sign-in, `x-tenant-id` must name a demo operator, and callers may only read and run quotes. Used for the hosted read-only demo ([deploy-vercel.md](deploy-vercel.md)).
+
+## API documentation
+
+`GET /openapi.json` is the OpenAPI 3.1 description of TMF620, TMF674 and the quote endpoint (`backend/api/docs/openapi.ts`), and `/docs/` renders it with Swagger UI, served from the app itself so the Content-Security-Policy stays strict. Both are public. A test fails if a TMF route is added to a router without being described, or described without existing.
 
 Every route declares the permission it needs (one of 17), and requests without it get 403 with the missing permission named.
 

@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { NextFunction, Request, Response } from 'express';
-import { Permission, PERMISSIONS, READER_PERMISSIONS } from '../auth/permissions';
+import { DEMO_PERMISSIONS, Permission, PERMISSIONS, READER_PERMISSIONS } from '../auth/permissions';
 import { sessionUser } from '../auth/sessions';
 import { ApiRole, config, isUuid } from '../config';
 import { Actor, pool, RequestEndedError, runAsActor } from '../db/pool';
@@ -16,7 +16,7 @@ export interface RequestContext {
     role: ApiRole;
     /** What the caller may do in this operator. Every route checks one of these. */
     permissions: Permission[];
-    authMode: 'api-key' | 'dev-header' | 'session';
+    authMode: 'api-key' | 'dev-header' | 'session' | 'demo';
     /** Signed-in person (session mode only). */
     userId?: string;
     userLabel?: string;
@@ -112,7 +112,9 @@ const isWrite = (req: Request) => req.method !== 'GET' && req.method !== 'HEAD' 
  *      an x-tenant-id header that disagrees is rejected.
  *   2. AUTH_MODE=dev or oidc: a signed-in person. x-tenant-id names the operator, and it must be one
  *      where they hold an unexpired role. Writes also need the x-requested-with header (CSRF guard).
- *   3. AUTH_MODE=open (development only): x-tenant-id is trusted and the caller is admin.
+ *   3. AUTH_MODE=demo (public read-only demo): x-tenant-id must name a demo operator, and the caller
+ *      may only read and run quotes; every write is refused by the route permissions.
+ *   4. AUTH_MODE=open (development only): x-tenant-id is trusted and the caller is admin.
  */
 export async function tenantContext(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -159,6 +161,14 @@ export async function tenantContext(req: Request, res: Response, next: NextFunct
                 roles: access.roles,
                 permissions,
             };
+        } else if (mode === 'demo') {
+            if (!headerTenant) throw badRequest('x-tenant-id header is required');
+            if (!isUuid(headerTenant)) throw badRequest('x-tenant-id must be a UUID');
+            const tenantId = headerTenant.toLowerCase();
+            if (!config.auth.demoTenantIds.includes(tenantId)) {
+                throw forbidden('This read-only demo only serves the demo operators', { operators: config.auth.demoTenantIds });
+            }
+            req.ctx = { requestId: req.requestId, tenantId, role: 'reader', authMode: 'demo', permissions: [...DEMO_PERMISSIONS] };
         } else {
             if (!headerTenant) throw badRequest('x-tenant-id header is required');
             if (!isUuid(headerTenant)) throw badRequest('x-tenant-id must be a UUID');
@@ -186,6 +196,7 @@ export function actorOf(req: Request): Actor {
     if (c.authMode === 'api-key') {
         return { ...base, type: 'API_CLIENT', label: `API key ${c.apiKeyFingerprint} (${c.role})` };
     }
+    if (c.authMode === 'demo') return { ...base, type: 'SYSTEM', label: 'public read-only demo' };
     return { ...base, type: 'SYSTEM', label: 'development mode (no sign-in)' };
 }
 

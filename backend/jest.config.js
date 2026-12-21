@@ -8,5 +8,8 @@ module.exports = {
     globalSetup: '<rootDir>/tests/globalSetup.ts',
     setupFiles: ['<rootDir>/tests/setupEnv.ts'],
     testTimeout: 30000,
-    transform: { '^.+\.ts$': ['ts-jest', { isolatedModules: true }] },
+    transform: { '^.+\\.ts$': ['ts-jest', { isolatedModules: true }] },
+    // npm run test:coverage: application code only (not the CLI scripts or the tests themselves).
+    collectCoverageFrom: ['**/*.ts', '!**/node_modules/**', '!**/dist/**', '!tests/**', '!scripts/**', '!coverage/**'],
+    coverageReporters: ['text-summary', 'json-summary', 'lcov'],
 };

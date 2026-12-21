@@ -30,6 +30,9 @@ export type Permission = (typeof PERMISSIONS)[number];
 /** What a read-only caller may do: the standard Viewer role. */
 export const READER_PERMISSIONS: readonly Permission[] = ['catalogue.read', 'quote.run', 'audit.read'];
 
+/** What anyone may do on the public read-only demo (AUTH_MODE=demo): read the catalogue and run quotes. */
+export const DEMO_PERMISSIONS: readonly Permission[] = ['catalogue.read', 'quote.run'];
+
 /** Readable names, used in refusal messages so people know what to ask for. */
 const LABELS: Record<Permission, string> = {
     'catalogue.read': 'read the catalogue',

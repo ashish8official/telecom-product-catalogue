@@ -13,6 +13,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Fast checks, no database: lint, formatting, types, and generated config docs in sync.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+      - run: npm run setup
+      - name: Lint (ESLint)
+        run: npm run lint
+      - name: Formatting (Prettier)
+        run: npm run format:check
+      - name: Types
+        run: npm run typecheck
+      - name: Configuration docs match backend/env/variables.ts
+        run: npm run config:docs -- --check
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -42,16 +67,48 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --no-audit --no-fund
       - name: No high or critical advisories in production dependencies
         run: npm audit --omit=dev --audit-level=high
-      - run: npm run typecheck
       - name: Every migration rolls back cleanly
         run: npm run db:verify-rollback
       - name: SQL constraint tests
         run: npm run test:db
-      - name: Unit and API tests
-        run: npm test
+      - name: Unit and API tests, with coverage
+        run: npm run test:coverage
+      - name: Coverage summary
+        if: always()
+        run: |
+          node -e "
+            const t = require('./coverage/coverage-summary.json').total;
+            const row = (k) => '| ' + k + ' | ' + t[k].pct + '% | ' + t[k].covered + ' / ' + t[k].total + ' |';
+            console.log(['### Test coverage', '', '| | % | covered |', '|---|---|---|', ...['lines', 'statements', 'functions', 'branches'].map(row)].join('\n'));
+          " >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage
+          path: backend/coverage/
+          retention-days: 14
+
+  # The image builds (runtime and test stages); publishing happens in release.yml.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the runtime image
+        run: docker build -f docker/Dockerfile --target runtime -t catalogue:ci .
+      - name: Build the test image
+        run: docker build -f docker/Dockerfile --target test -t catalogue-test:ci .
+      - name: Runtime image starts and refuses an unsafe production configuration
+        run: |
+          # No AUTH_MODE in production must stop the process with a clear message.
+          out=$(docker run --rm -e PGHOST=127.0.0.1 catalogue:ci 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q "AUTH_MODE: required when NODE_ENV=production"

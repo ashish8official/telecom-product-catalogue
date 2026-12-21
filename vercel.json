@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --prefix backend --no-audit --no-fund",
+  "buildCommand": "npm run build --prefix backend && mkdir -p vercel-static",
+  "outputDirectory": "vercel-static",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{frontend/**,backend/package.json,backend/node_modules/swagger-ui-dist/swagger-ui.css,backend/node_modules/swagger-ui-dist/swagger-ui-bundle.js}",
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+}

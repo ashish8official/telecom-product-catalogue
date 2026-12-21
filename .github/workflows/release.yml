@@ -1,0 +1,171 @@
+name: Release
+
+# Manual only: run it from Actions → Release → Run workflow, on main. It never runs by itself, so
+# nothing is published without the maintainer's decision. Each run creates a new version (git tag +
+# GitHub Release with a changelog) and a container image on GHCR with an SBOM and signed provenance.
+#
+# Version: worked out from Conventional Commit messages since the last release
+# (.github/scripts/next-version.sh): "feat!:" / "BREAKING CHANGE" → major, "feat:" → minor, anything
+# else → patch. Nothing is committed back to main; the tag is the version. Choose patch, minor or
+# major when running it to override the automatic bump.
+#
+# Verify an image: gh attestation verify oci://ghcr.io/<owner>/<repo>:<version> --repo <owner>/<repo>
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+# One release at a time, in push order; never cancel a release half-way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Releases come only from main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      SHA: ${{ github.sha }}
+      BUMP: ${{ inputs.bump || 'auto' }}
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      sha: ${{ env.SHA }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Work out the next version
+        id: next
+        shell: bash # explicit shell turns on pipefail, so a script failure is not hidden by tee
+        run: bash .github/scripts/next-version.sh "$SHA" "$BUMP" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Create the tag and GitHub Release
+        if: steps.next.outputs.version != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.next.outputs.version }}
+          PREVIOUS: ${{ steps.next.outputs.previous }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            bash .github/scripts/changelog.sh "$PREVIOUS" "$SHA"
+            echo
+            echo "### Container image"
+            echo
+            echo "\`$image:${VERSION#v}\` (built for this release; SBOM attached, provenance signed)."
+            echo
+            echo "Verify: \`gh attestation verify oci://$image:${VERSION#v} --repo $GITHUB_REPOSITORY\`"
+            if [ -n "$PREVIOUS" ]; then
+              echo
+              echo "**Full changes:** https://github.com/$GITHUB_REPOSITORY/compare/$PREVIOUS...$VERSION"
+            fi
+          } > release-notes.md
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "$VERSION" --notes-file release-notes.md
+          echo "Released $VERSION ($SHA)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Nothing to release
+        if: steps.next.outputs.version == ''
+        run: echo "No new version for $SHA (already released or no changes)." >> "$GITHUB_STEP_SUMMARY"
+
+  image:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # attach the SBOM to the release
+      packages: write # push to GHCR
+      id-token: write # sign the attestations (Sigstore, keyless)
+      attestations: write
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      SHA: ${{ needs.release.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      - name: Image name
+        id: name
+        shell: bash
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.name.outputs.image }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.VERSION }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }}
+            type=raw,value=latest
+
+      - name: Build and push (runtime stage)
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: runtime
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # BuildKit SBOM and provenance attestations, stored next to the image in the registry.
+          sbom: true
+          provenance: mode=max
+
+      - name: SBOM (SPDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Sign build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.name.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Sign the SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ steps.name.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          sbom-path: sbom.spdx.json
+          push-to-registry: true
+
+      - name: Attach the SBOM to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$VERSION" sbom.spdx.json --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Image ${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }} (${VERSION})" >> "$GITHUB_STEP_SUMMARY"
