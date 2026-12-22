@@ -19,7 +19,7 @@ the systems around it.
 
 ## Quick start
 
-You need Node.js 20+ (22 recommended, see `.nvmrc`) and PostgreSQL 14+, or Docker.
+You need Node.js 20+ (26 recommended, see `.nvmrc`) and PostgreSQL 14+, or Docker.
 
 ```bash
 npm run setup                 # install the tooling and the backend

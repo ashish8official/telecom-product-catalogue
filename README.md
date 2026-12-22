@@ -61,7 +61,7 @@ Reads and quotes work for the three demo operators; changes are refused. To host
 
 ## Quick start
 
-You need **Node.js 22** (see `.nvmrc`; 20 or newer works) and **PostgreSQL 14+**. All commands run from the repository root.
+You need **Node.js 26** (see `.nvmrc`; 20 or newer works) and **PostgreSQL 14+**. All commands run from the repository root.
 
 ```bash
 npm run setup
