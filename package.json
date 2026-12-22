@@ -28,6 +28,9 @@
     "db:check": "npm run db:check --prefix backend",
     "config:check": "npm run config:check --prefix backend",
     "config:docs": "npm run config:docs --prefix backend",
+    "apikey:create": "npm run apikey:create --prefix backend --",
+    "apikey:list": "npm run apikey:list --prefix backend --",
+    "apikey:revoke": "npm run apikey:revoke --prefix backend --",
     "changelog": "bash .github/scripts/changelog.sh",
     "docs:serve": "python -m mkdocs serve",
     "docs:build": "python -m mkdocs build --strict"

@@ -49,7 +49,7 @@ Hosted databases (Neon, Supabase and others): [hosted-postgres.md](hosted-postgr
 | Variable | Description | Format | Default |
 |---|---|---|---|
 | `AUTH_MODE` | How callers are identified. dev: "sign in as" a demo person (development). oidc: Microsoft Entra ID. keys: API keys only. demo: public read-only demo. open: no sign-in, x-tenant-id trusted (development, opt-in). docs/access-control.md. | dev \| oidc \| keys \| demo \| open | dev; keys when API_KEYS is set; required in production |
-| `API_KEYS` 🔒 | Keys for systems such as a CRM; each decides the operator and whether it may write. Work in every mode. Required for AUTH_MODE=keys. | &lt;key>:&lt;tenant uuid>:&lt;admin\|reader>, separated by ; | — |
+| `API_KEYS` 🔒 | Development and tests only (refused in production): plain-text keys for local tools. Real integrations use keys created with npm run apikey:create, stored only as hashes. | &lt;key>:&lt;tenant uuid>:&lt;admin\|reader>, separated by ; | — |
 | `ENTRA_TENANT_ID` | Microsoft Entra tenant; sets OIDC_ISSUER to https://login.microsoftonline.com/&lt;id>/v2.0. docs/entra-id-setup.md. | text | — |
 | `OIDC_ISSUER` | OpenID Connect issuer, instead of ENTRA_TENANT_ID. | http(s) URL | — |
 | `OIDC_CLIENT_ID` | Application (client) id of the app registration. | text | — |

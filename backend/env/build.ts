@@ -40,7 +40,7 @@ export type ApiKeyEntry = ApiKey;
  * How callers are identified (docs/access-control.md). API keys for systems work in every mode.
  *   dev   development default: "sign in as" one of the seeded demo people
  *   oidc  sign in with Microsoft Entra ID (OpenID Connect)
- *   keys  every request needs an API key (API_KEYS); no console sign-in
+ *   keys  every request needs an API key (managed keys: npm run apikey:create); no console sign-in
  *   demo  public read-only demo: no sign-in, demo operators only, reads and quotes only
  *   open  development only, opt-in: no sign-in, the x-tenant-id header is trusted
  */
@@ -69,7 +69,11 @@ function assemble(s: AppSettings, env: Env, errors: string[], warnings: string[]
         else if (isProduction) errors.push('AUTH_MODE: required when NODE_ENV=production (oidc, keys or demo)');
         else mode = 'dev';
     }
-    if (mode === 'keys' && apiKeys.size === 0) errors.push('AUTH_MODE=keys needs API_KEYS');
+    // API_KEYS holds usable keys in plain text: fine on a developer's machine, never in production,
+    // where keys are created with npm run apikey:create and stored only as hashes (api_client).
+    if (isProduction && apiKeys.size > 0) {
+        errors.push('API_KEYS: not allowed when NODE_ENV=production; create keys with npm run apikey:create (stored only as hashes)');
+    }
     if (isProduction && (mode === 'open' || mode === 'dev')) {
         errors.push(`AUTH_MODE=${mode} is for development only; use oidc, keys or demo when NODE_ENV=production`);
     }

@@ -104,7 +104,16 @@ describe('validation (one zod schema, env/variables.ts)', () => {
 
     it('checks rules that involve several variables', () => {
         expect(buildConfig({ NODE_ENV: 'production' }).errors).toContain('AUTH_MODE: required when NODE_ENV=production (oidc, keys or demo)');
-        expect(buildConfig({ ...dev, AUTH_MODE: 'keys' }).errors).toContain('AUTH_MODE=keys needs API_KEYS');
+        // Managed keys live in the database, so keys mode needs no API_KEYS ...
+        expect(buildConfig({ ...dev, AUTH_MODE: 'keys' }).errors).toEqual([]);
+        // ... and plain-text API_KEYS are refused in production.
+        expect(
+            buildConfig({
+                NODE_ENV: 'production',
+                AUTH_MODE: 'keys',
+                API_KEYS: 'a-sufficiently-long-key:37000000-0000-4000-a000-000000000000:reader',
+            }).errors.join()
+        ).toMatch(/API_KEYS: not allowed when NODE_ENV=production/);
         expect(buildConfig({ ...dev, AUTH_MODE: 'oidc' }).errors.join()).toMatch(/OIDC_CLIENT_ID/);
         expect(buildConfig({ NODE_ENV: 'production', AUTH_MODE: 'demo', DB_APP_ROLE: '' }).errors.join()).toMatch(/DB_APP_ROLE/);
         expect(buildConfig({ ...dev, API_KEYS: 'short:37000000-0000-4000-a000-000000000000' }).errors.join()).not.toMatch(/short/); // keys never echoed

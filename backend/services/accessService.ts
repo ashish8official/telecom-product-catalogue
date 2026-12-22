@@ -32,7 +32,7 @@ function normaliseEmail(email: string): string {
     return e;
 }
 
-function assertTenant(tenantId: string): void {
+export function assertTenant(tenantId: string): void {
     if (!isUuid(tenantId)) throw badRequest('The operator (tenant) id must be a UUID');
 }
 
@@ -68,7 +68,7 @@ export async function recordAudit(
     );
 }
 
-async function findRole(tx: Db, tenantId: string, roleCode: string) {
+export async function findRole(tx: Db, tenantId: string, roleCode: string) {
     await tx.query('SELECT ensure_standard_roles($1)', [tenantId]);
     const res = await tx.query('SELECT id, code, name FROM role WHERE tenant_id = $1 AND code = $2', [tenantId, roleCode]);
     if (!res.rows[0]) {

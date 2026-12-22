@@ -1,6 +1,6 @@
 # Access Control: Users, Roles and Permissions
 
-> **Status: APPROVED (2026-12-16) with the recommended defaults in §12.** Phases 1 (model, migration `021_access_control`), 2 (sign-in), 3 (enforcement) and 4 (audit trail and four-eyes, migration `022_audit_trail`) are implemented; phase 5 is pending. D3: Microsoft Entra ID (Free tier).
+> **Status: APPROVED (2026-12-16) with the recommended defaults in §12.** Phases 1 (model, migration `021_access_control`), 2 (sign-in), 3 (enforcement) and 4 (audit trail and four-eyes, migration `022_audit_trail`) are implemented; in phase 5, managed API keys are implemented and the administration pages are pending. D3: Microsoft Entra ID (Free tier).
 
 ## 1. Why
 
@@ -136,9 +136,18 @@ user_session ──> app_user
 
 ### APIs (systems)
 
-- API keys are created in the console by an operator admin, shown **once**, and stored only as a SHA-256 hash. A prefix such as `pc_live_3fa2…` identifies them in lists and logs.
-- Each key is bound to one operator and one role, has an optional expiry, and can be revoked or rotated without downtime: a new key is issued, the client switches over, then the old key is revoked.
-- The `API_KEYS` environment variable keeps working during migration and is then deprecated. A `reader` key has the *Viewer* permissions. An `admin` key keeps **every** permission: the *Operator admin* role cannot edit offerings or prices, so mapping legacy admin keys to it would break existing integrations. Keys with a chosen role arrive in phase 5.
+- **Implemented (managed keys, `services/apiKeyService.ts`):** keys are created on the server, shown **once**, and stored only as a SHA-256 hash in `api_client`. A prefix such as `pc_live_3fa2b7c1` identifies them in lists, logs and the audit trail.
+
+  ```bash
+  npm run apikey:create -- --tenant <operator id> --name "Salesforce CRM" --role viewer [--expires 2027-06-30]
+  npm run apikey:list   -- --tenant <operator id>
+  npm run apikey:revoke -- --tenant <operator id> --key pc_live_3fa2b7c1
+  ```
+
+- Each key is bound to one operator and **one of its roles** (give a system the smallest role it needs: `viewer` reads and quotes only). It has an optional expiry and is revoked on its own, effective on the next request. Rotation without downtime: create a new key, switch the client over, revoke the old key.
+- Creating and revoking keys is written to the audit log (name, prefix, role; never the key or its hash). Changes made with a key are attributed to it by name and prefix. Using a key is not audited, but the key keeps its last use (to the minute).
+- A console page for keys comes with phase 5; until then the commands above are the way to manage them.
+- **`API_KEYS` is for development and tests only** and is refused when `NODE_ENV=production`: it holds usable keys in plain text. A `reader` key there has the *Viewer* permissions and an `admin` key every permission.
 
 ### Development
 
@@ -222,7 +231,7 @@ When a version moves to **Approved**, the server checks the audit log for everyo
 - Contents: time, actor type and id (and a readable label, kept even if the user is later removed), action (e.g. `price.update`), entity type and id, catalogue version, **before** and **after** values as JSON, and the request id.
 - **Append-only**: a database trigger rejects UPDATE and DELETE on `audit_event`. Retention or archiving is done by moving whole partitions, never by editing rows.
 - Viewable in the console by role holders with `audit.read`, as an "Activity" page and a "History" panel on each offering and version, filterable by person, date and action.
-- Sign-ins, sign-outs, refused requests, role grants and API key changes are recorded too.
+- Sign-ins, refused sign-ins, sign-outs, role grants and revokes, and API key creation and revocation are recorded too. Refused API requests (401/403) are not: they are counted in the metrics (`catalogue_http_requests_total` by status) and logged with the request id.
 
 ### Four-eyes (implemented in phase 4)
 
@@ -239,7 +248,7 @@ When a version moves to **Approved**, the server checks the audit log for everyo
 | **2. Sign-in** ✅ done | Entra ID (OIDC) login, sessions, operator picker, dev sign-in mode with demo people, sign-out; tested against a simulated Entra ID |
 | **3. Enforcement** ✅ done | A permission on every route (internal, TMF620, TMF674), deny-by-default and per-role tests, `/me` with permissions, console hides unavailable actions |
 | **4. Audit & four-eyes** ✅ done | Audit triggers on every catalogue table (migration `022`), Activity page and History panels, four-eyes check on approve and release. User guide: [user-guide.md](user-guide.md) |
-| **5. Administration** | Users & roles page, API keys page (create, rotate, revoke), custom roles if chosen |
+| **5. Administration** | Managed API keys ✅ done (hashed, one role each, expiry, revoke; `npm run apikey:*`). Still to do: users & roles page, API keys page in the console, custom roles if chosen |
 | **Later** | Market-scoped grants (e.g. pricing only for Delhi), SCIM user provisioning from the identity provider, OAuth2 client credentials for machine clients |
 
 Each phase ships with migrations, rollbacks, tests and documentation, as AGENTS.md requires. The application stays usable after every phase: before phase 3, existing behaviour continues.
