@@ -380,7 +380,8 @@ export const VARIABLES = {
         scope: 'app',
         secret: true,
         readme: true,
-        description: 'Keys for systems such as a CRM; each decides the operator and whether it may write. Work in every mode. Required for AUTH_MODE=keys.',
+        description:
+            'Development and tests only (refused in production): plain-text keys for local tools. Real integrations use keys created with npm run apikey:create, stored only as hashes.',
         example: 'change-me-admin-key-0001:17000000-0000-4000-a000-000000000000:admin;change-me-crm-key-00002:17000000-0000-4000-a000-000000000000:reader',
     }),
     ENTRA_TENANT_ID: v(str(), {

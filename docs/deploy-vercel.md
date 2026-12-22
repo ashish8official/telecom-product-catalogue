@@ -73,7 +73,7 @@ The pool size is chosen for serverless automatically (3 connections per instance
 
 Rate limits (`RATE_LIMIT_*`, [operations.md](operations.md#3-rate-limits)) are counted per serverless instance, so on a public demo also add a rate-limit rule in **Vercel → Firewall** for a limit that holds across instances.
 
-`NODE_ENV=production` is set by Vercel. Do not set `API_KEYS` unless you want a key with write access.
+`NODE_ENV=production` is set by Vercel, so `API_KEYS` is refused there. If a system needs a key against the hosted database, create one with `npm run apikey:create` (stored only as a hash; see [access-control.md](access-control.md#apis-systems)).
 
 3. **Deploy.** Under **Settings → Functions**, the region should match the database region.
 

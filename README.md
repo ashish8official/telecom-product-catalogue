@@ -298,7 +298,7 @@ Set in `backend/.env` (start from `backend/.env.example`) or as environment vari
 | `TRUST_PROXY` | Proxies trusted to set X-Forwarded-* (client address, https): true, false, a hop count, or addresses and subnets. | loopback (every hop on Vercel) |
 | `LOG_LEVEL` | Lowest level written to the log. | info (silent in tests) |
 | `AUTH_MODE` | How callers are identified. dev: "sign in as" a demo person (development). oidc: Microsoft Entra ID. keys: API keys only. demo: public read-only demo. open: no sign-in, x-tenant-id trusted (development, opt-in). docs/access-control.md. | dev; keys when API_KEYS is set; required in production |
-| `API_KEYS` | Keys for systems such as a CRM; each decides the operator and whether it may write. Work in every mode. Required for AUTH_MODE=keys. | — |
+| `API_KEYS` | Development and tests only (refused in production): plain-text keys for local tools. Real integrations use keys created with npm run apikey:create, stored only as hashes. | — |
 | `FOUR_EYES_ON_RELEASE` | false lets someone who changed a version still release it. Approval always needs a second person. | true |
 | `DEMO_TENANT_IDS` | Operators AUTH_MODE=demo serves; every other operator is refused. docs/deploy-vercel.md. | the three seeded demo operators |
 | `METRICS_TOKEN` | Bearer token Prometheus sends to read /metrics. Without it /metrics is hidden in production. docs/operations.md. | — |

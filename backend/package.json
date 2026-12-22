@@ -26,6 +26,9 @@
     "access:grant": "ts-node --transpile-only scripts/access.ts grant",
     "access:revoke": "ts-node --transpile-only scripts/access.ts revoke",
     "access:list": "ts-node --transpile-only scripts/access.ts list",
+    "apikey:create": "ts-node --transpile-only scripts/apikey.ts create",
+    "apikey:list": "ts-node --transpile-only scripts/apikey.ts list",
+    "apikey:revoke": "ts-node --transpile-only scripts/apikey.ts revoke",
     "load-test": "ts-node --transpile-only scripts/load-test.ts"
   },
   "keywords": [],

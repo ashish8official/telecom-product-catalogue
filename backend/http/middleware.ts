@@ -5,6 +5,7 @@ import { sessionUser } from '../auth/sessions';
 import { ApiRole, config, isUuid } from '../config';
 import { Actor, pool, RequestEndedError, runAsActor } from '../db/pool';
 import { operatorAccess } from '../services/accessService';
+import { authenticateApiKey } from '../services/apiKeyService';
 import { AppError, badRequest, forbidden, toAppError, unauthorized } from './errors';
 import { logger } from './logger';
 import { metrics } from './metrics';
@@ -22,15 +23,19 @@ export interface RequestContext {
     userLabel?: string;
     /** Their roles in this operator (session mode only). */
     roles?: string[];
-    /** Short SHA-256 fingerprint identifying the API key in the audit log (api-key mode only). */
+    /** Short SHA-256 fingerprint identifying an API_KEYS key in the audit log (development keys only). */
     apiKeyFingerprint?: string;
+    /** The api_client row of a managed key, and its name and prefix for the audit log. */
+    apiClientId?: string;
+    apiClientLabel?: string;
 }
 
 const READ_ONLY = new Set<Permission>(READER_PERMISSIONS);
 const levelOf = (permissions: readonly Permission[]): ApiRole => (permissions.some((p) => !READ_ONLY.has(p)) ? 'admin' : 'reader');
 /**
- * API_KEYS keys predate roles: an admin key keeps full access (every permission) so existing
- * integrations keep working; a reader key gets the Viewer permissions. Per-role keys come in phase 5.
+ * API_KEYS keys (development and tests only; refused in production) have two levels: admin holds
+ * every permission, reader the Viewer permissions. Real integrations use managed keys (api_client),
+ * which hold one of the operator's roles: services/apiKeyService.ts.
  */
 const keyPermissions = (role: ApiRole): Permission[] => (role === 'admin' ? [...PERMISSIONS] : [...READER_PERMISSIONS]);
 
@@ -123,20 +128,37 @@ export async function tenantContext(req: Request, res: Response, next: NextFunct
         const headerTenant = req.header('x-tenant-id');
         const mode = config.auth.mode;
 
-        if (apiKey && config.apiKeys.size > 0) {
-            const entry = timingSafeLookup(apiKey);
-            if (!entry) throw unauthorized('The API key is not valid');
-            if (headerTenant && headerTenant.toLowerCase() !== entry.tenantId) {
+        if (apiKey) {
+            // A managed key (stored as a hash, one role, revocable), else a development API_KEYS key.
+            const managed = await authenticateApiKey(apiKey);
+            const entry = managed ? undefined : config.apiKeys.size > 0 ? timingSafeLookup(apiKey) : undefined;
+            if (!managed && !entry) throw unauthorized('The API key is not valid, has expired or was revoked');
+            const keyTenant = managed ? managed.tenantId : entry!.tenantId;
+            if (headerTenant && headerTenant.toLowerCase() !== keyTenant) {
                 throw forbidden('x-tenant-id does not match the tenant of the API key');
             }
-            req.ctx = {
-                requestId: req.requestId,
-                tenantId: entry.tenantId,
-                role: entry.role,
-                authMode: 'api-key',
-                permissions: keyPermissions(entry.role),
-                apiKeyFingerprint: crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 8),
-            };
+            if (managed) {
+                const permissions = managed.permissions.filter((p): p is Permission => (PERMISSIONS as readonly string[]).includes(p));
+                req.ctx = {
+                    requestId: req.requestId,
+                    tenantId: keyTenant,
+                    role: levelOf(permissions),
+                    authMode: 'api-key',
+                    permissions,
+                    roles: [managed.role],
+                    apiClientId: managed.id,
+                    apiClientLabel: `API key ${managed.name} (${managed.prefix}, ${managed.role})`,
+                };
+            } else {
+                req.ctx = {
+                    requestId: req.requestId,
+                    tenantId: keyTenant,
+                    role: entry!.role,
+                    authMode: 'api-key',
+                    permissions: keyPermissions(entry!.role),
+                    apiKeyFingerprint: crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 8),
+                };
+            }
         } else if (mode === 'keys') {
             throw unauthorized(apiKey ? 'The API key is not valid' : 'An API key is required (x-api-key header or Authorization: Bearer)');
         } else if (mode === 'dev' || mode === 'oidc') {
@@ -194,6 +216,7 @@ export function actorOf(req: Request): Actor {
     const base = { tenantId: c.tenantId, requestId: req.requestId };
     if (c.authMode === 'session') return { ...base, type: 'USER', id: c.userId, label: c.userLabel ?? 'unknown user' };
     if (c.authMode === 'api-key') {
+        if (c.apiClientId) return { ...base, type: 'API_CLIENT', id: c.apiClientId, label: c.apiClientLabel ?? 'API key' };
         return { ...base, type: 'API_CLIENT', label: `API key ${c.apiKeyFingerprint} (${c.role})` };
     }
     if (c.authMode === 'demo') return { ...base, type: 'SYSTEM', label: 'public read-only demo' };
