@@ -163,6 +163,25 @@ describe('offering configuration rules', () => {
         fx.ok(await fx.api.post(`${API}/policy-rules`, { schema_id: schema.id, rule_json: { segment: 'B2B' } }));
         expect((await fx.api.post(`${API}/policy-schemas`, { schema_name: 'BAD', version: '1', schema_json: { type: 12 } })).status).toBe(422);
     });
+
+    it('refuses policy schemas with regular expressions, also when one is already stored (security audit S-01)', async () => {
+        const hostile = { type: 'object', properties: { x: { type: 'string', pattern: '^(a+)+$' } } };
+        const res = await fx.api.post(`${API}/policy-schemas`, { schema_name: 'REDOS', version: '1', schema_json: hostile });
+        expect(res.status).toBe(422);
+        expect(res.body.error.message).toMatch(/may not use "pattern"/);
+
+        // A schema saved before this check existed: rules against it are refused at once, not evaluated.
+        const stored = (
+            await pool.query(`INSERT INTO policy_schema (tenant_id, schema_name, version, schema_json) VALUES ($1, 'LEGACY', '1', $2) RETURNING id`, [
+                tenant,
+                hostile,
+            ])
+        ).rows[0].id;
+        const started = Date.now();
+        const rule = await fx.api.post(`${API}/policy-rules`, { schema_id: stored, rule_json: { x: 'a'.repeat(40) + '!' } });
+        expect(rule.status).toBe(422);
+        expect(Date.now() - started).toBeLessThan(2000);
+    });
 });
 
 describe('price overrides', () => {
