@@ -13,6 +13,7 @@ import { config } from './config';
 import { pingDatabase, pool } from './db/pool';
 import { metrics } from './http/metrics';
 import { notFound } from './http/errors';
+import { rateLimit } from './http/rateLimit';
 import { accessLog, jsonErrorHandler, requestId, securityHeaders, tenantContext, tmfErrorHandler } from './http/middleware';
 
 export function createApp() {
@@ -68,6 +69,13 @@ export function createApp() {
         }
         res.type('text/plain; version=0.0.4').set('Cache-Control', 'no-store').send(metrics.render(pool, databaseUp));
     });
+
+    // Rate limits per client IP, checked before anything touches the database (http/rateLimit.ts).
+    // Health, readiness, metrics and the static UIs are not limited.
+    const apiLimit = rateLimit('api', config.rateLimits.perMinute);
+    app.use(['/auth', '/api', '/openapi.json', BASE_PATH, BASE_PATH_674], apiLimit);
+    app.use(['/auth/login', '/auth/callback', '/auth/dev-login'], rateLimit('signin', config.rateLimits.signInPerMinute));
+    app.post('/api/internal/quote', rateLimit('quote', config.rateLimits.quotePerMinute));
 
     // Console sign-in (Entra ID or demo users) and the public description of how this server signs people in.
     app.use('/auth', authRouter);

@@ -59,6 +59,13 @@ groups:
           summary: "Many refused requests (401/403)"
           description: "{{ $value }} refused in 10 minutes: a misconfigured integration, an expired key, or someone probing the API."
 
+      - alert: CatalogueRateLimited
+        expr: sum by (limit) (increase(catalogue_rate_limited_total[10m])) > 50
+        labels: { severity: warning }
+        annotations:
+          summary: "Clients are being rate limited ({{ $labels.limit }})"
+          description: "{{ $value }} requests refused with 429 in 10 minutes: an integration polling too fast, a sign-in attack, or limits set too low (RATE_LIMIT_*)."
+
       - alert: CatalogueEventLoopBlocked
         expr: catalogue_event_loop_delay_p99_seconds > 0.2
         for: 5m

@@ -158,6 +158,7 @@
         '{0} of {1}': '{1} में से {0}',
         'Changes saved': 'बदलाव सहेजे गए',
         'Please enter valid JSON.': 'कृपया मान्य JSON दर्ज करें।',
+        '{0} is required': '{0} आवश्यक है',
         Edit: 'संपादित करें',
         'This cannot be undone. If anything still uses it, the delete is refused and nothing changes.':
             'इसे पूर्ववत नहीं किया जा सकता। अगर कुछ अभी भी इसका उपयोग करता है, तो हटाना अस्वीकार हो जाएगा और कुछ नहीं बदलेगा।',

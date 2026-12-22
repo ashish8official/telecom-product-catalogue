@@ -77,6 +77,7 @@ const dbDuration = new Histogram('catalogue_db_query_duration_seconds', 'Time ta
 const dbErrors = new Counter('catalogue_db_query_errors_total', 'Database queries that failed.');
 const slowQueries = new Counter('catalogue_db_slow_queries_total', 'Database queries slower than LOG_SLOW_QUERY_MS.');
 const accessDenied = new Counter('catalogue_access_denied_total', 'Requests refused for authentication (401) or permission (403).');
+const rateLimited = new Counter('catalogue_rate_limited_total', 'Requests refused with 429 because a client went over a rate limit, by limit.');
 
 const loopDelay = monitorEventLoopDelay({ resolution: 20 });
 loopDelay.enable();
@@ -89,6 +90,9 @@ export const metrics = {
         httpRequests.inc({ method, route, status: String(status) });
         httpDuration.observe({ method, route, status_class: statusClass }, seconds);
         if (status === 401 || status === 403) accessDenied.inc({ status: String(status) });
+    },
+    rateLimited(limit: string): void {
+        rateLimited.inc({ limit });
     },
     dbQuery(seconds: number, failed: boolean, slow: boolean): void {
         dbDuration.observe({}, seconds);
@@ -105,6 +109,7 @@ export const metrics = {
             ...dbErrors.render(),
             ...slowQueries.render(),
             ...accessDenied.render(),
+            ...rateLimited.render(),
             ...gauge('catalogue_database_up', '1 when the API can reach PostgreSQL, 0 when it cannot.', databaseUp),
             ...gauge('catalogue_db_pool_connections', 'Database connections open in the pool.', pool.totalCount),
             ...gauge('catalogue_db_pool_idle_connections', 'Open database connections not in use.', pool.idleCount),

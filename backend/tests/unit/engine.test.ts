@@ -1,7 +1,7 @@
 import { formatAmount, parseAmount, percentOf } from '../../domain/money';
 import { stackCharges } from '../../services/apply_charge_stacking';
 import { MarketMapping, MarketResolver } from '../../services/marketResolver';
-import { validatePolicyRule } from '../../services/policyValidator';
+import { assertSafePolicySchema, compilePolicySchema, POLICY_SCHEMA_LIMITS, validatePolicyRule } from '../../services/policyValidator';
 import { codeFromName } from '../../services/offeringService';
 
 describe('money (exact NUMERIC(16,6) arithmetic)', () => {
@@ -105,6 +105,62 @@ describe('policy validation', () => {
 
     it('rejects an invalid JSON Schema', () => {
         expect(() => validatePolicyRule({}, { type: 'not-a-type' })).toThrow(/not a valid JSON Schema/);
+    });
+});
+
+describe('policy schema safety (security audit S-01)', () => {
+    const refused = (schema: unknown) => {
+        try {
+            assertSafePolicySchema(schema);
+        } catch (err: any) {
+            expect(err.status).toBe(422);
+            return err.message as string;
+        }
+        throw new Error('expected the schema to be refused');
+    };
+
+    it.each([
+        ['pattern on a property', { type: 'object', properties: { x: { type: 'string', pattern: '^(a+)+$' } } }],
+        ['patternProperties', { type: 'object', patternProperties: { '^a': { type: 'string' } } }],
+        ['pattern inside items', { type: 'array', items: { type: 'string', pattern: 'a' } }],
+        ['pattern inside anyOf', { anyOf: [{ type: 'number' }, { type: 'string', pattern: 'a' }] }],
+        ['pattern inside $defs', { $defs: { code: { type: 'string', pattern: 'a' } }, $ref: '#/$defs/code' }],
+        ['pattern inside propertyNames', { type: 'object', propertyNames: { pattern: '^[a-z]+$' } }],
+        ['pattern inside not', { not: { pattern: 'a' } }],
+    ])('refuses a regex keyword: %s', (_label, schema) => {
+        expect(refused(schema)).toMatch(/may not use "pattern(Properties)?"/);
+    });
+
+    it('allows the word "pattern" where it is data: a property name, an enum value, a description', () => {
+        const schema = {
+            type: 'object',
+            description: 'match the pattern of the plan',
+            properties: { pattern: { enum: ['pattern', 'other'] }, mode: { const: { pattern: 'literal' } } },
+            required: ['pattern'],
+            default: { pattern: 'other' },
+        };
+        expect(() => assertSafePolicySchema(schema)).not.toThrow();
+        expect(() => validatePolicyRule({ pattern: 'pattern' }, schema)).not.toThrow();
+    });
+
+    it('refuses schemas nested too deeply or too large, without overflowing the stack', () => {
+        let deep: any = { type: 'string' };
+        for (let i = 0; i < 100_000; i++) deep = { not: deep };
+        expect(refused(deep)).toMatch(/nests more than/);
+        const big = { type: 'object', properties: { x: { enum: Array.from({ length: 20_000 }, (_, i) => `value-${i}`) } } };
+        expect(refused(big)).toMatch(new RegExp(`larger than ${POLICY_SCHEMA_LIMITS.maxBytes / 1024} KB`));
+    });
+
+    it('also guards rule validation against a hostile schema stored before this check', () => {
+        const started = Date.now();
+        expect(() => validatePolicyRule({ x: 'a'.repeat(40) + '!' }, { properties: { x: { pattern: '^(a+)+$' } } })).toThrow(/may not use "pattern"/);
+        expect(Date.now() - started).toBeLessThan(1000);
+    });
+
+    it('still compiles ordinary schemas', () => {
+        expect(() =>
+            compilePolicySchema({ type: 'object', properties: { segment: { enum: ['B2B', 'B2C'] }, limit: { type: 'string', maxLength: 20 } } })
+        ).not.toThrow();
     });
 });
 

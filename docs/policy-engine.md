@@ -15,7 +15,8 @@ Eligibility policies decide who may buy an offering. They are data, not code.
 Policy JSON is never accepted without validation against its `policy_schema` record (AGENTS.md):
 
 - Creating a schema compiles it with Ajv. An invalid JSON Schema is rejected with 422.
-- Creating or updating a rule validates `rule_json` against its schema. Every violation is reported with 422.
+- **Regular expressions are not allowed in schemas.** `pattern` and `patternProperties` are refused with 422 wherever they appear, and a schema may be at most 64 KB and 32 levels deep. Ajv runs patterns as backtracking regexes, and a pattern such as `^(a+)+$` takes time that doubles with each character of the rule being checked, which would block the server for every operator. Use `enum`, `const`, `minLength`/`maxLength` or number ranges instead. The check also runs when a rule is validated, so a schema stored before it existed cannot be used either.
+- Creating or updating a rule validates `rule_json` against its schema. The first violation is reported with 422 (validation stops there, so a large rule cannot make it slow).
 - Validation lives in the service layer (`services/policyValidator.ts`), not in database triggers.
 - Once a rule is bound to a schema, that schema version is frozen (migration 019). A structural change needs a new schema version, so existing rules stay valid against the schema they were written for.
 - A rule mapped to an approved or released offering is frozen too.

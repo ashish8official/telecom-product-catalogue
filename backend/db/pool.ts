@@ -178,6 +178,37 @@ export async function withTransaction<T>(fn: (tx: PoolClient) => Promise<T>): Pr
     }
 }
 
+/**
+ * Checks the API's database login against docs/operations.md §1 ("Database logins") and returns what is
+ * wrong with it; logged at startup. The recommended login is not a superuser, inherits the request role
+ * (DB_APP_ROLE) for table rights, and has BYPASSRLS for the lookups made before an operator is known
+ * (sign-in, operator access, API keys). Requests switch to the request role, which does not bypass.
+ */
+export async function loginWarnings(db: Db = pool, production = config.isProduction): Promise<string[]> {
+    const appRole = config.db.appRole;
+    const { rows } = await db.query(
+        `SELECT r.rolsuper AS superuser, r.rolbypassrls AS bypass,
+                (SELECT pg_has_role(current_user, a.oid, 'USAGE') FROM pg_roles a WHERE a.rolname = $1) AS inherits_app
+           FROM pg_roles r WHERE r.rolname = current_user`,
+        [appRole || '']
+    );
+    const login = rows[0];
+    if (!login) return [];
+    if (login.superuser) {
+        return production
+            ? [
+                  'The database login is a superuser: a bug or injected SQL could lift row-level security or change the schema. Use a separate API login (docs/operations.md §1).',
+              ]
+            : [];
+    }
+    const warnings: string[] = [];
+    if (appRole && !login.inherits_app)
+        warnings.push(`The database login does not inherit ${appRole}: requests cannot switch to it or read the tables (GRANT ${appRole} TO <login>).`);
+    if (!login.bypass)
+        warnings.push('The database login lacks BYPASSRLS: sign-in, operator access and API keys will find nothing (ALTER ROLE <login> BYPASSRLS).');
+    return warnings;
+}
+
 export async function pingDatabase(): Promise<void> {
     await pool.query('SELECT 1');
 }

@@ -24,6 +24,22 @@ export const amount = z
     .refine((v) => /^-?\d{1,10}(\.\d{1,6})?$/.test(v), 'must be a decimal with at most 10 integer and 6 fractional digits');
 export const currencyCode = z.string().regex(/^[A-Z]{3}$/, 'must be an ISO 4217 code such as USD');
 
+type EditShape<S extends z.ZodRawShape> = { [K in keyof S]: z.ZodOptional<S[K] extends z.ZodDefault<infer I> ? I : S[K]> };
+
+/**
+ * The edit (PATCH) form of a create schema: every field optional, unknown fields refused, and a field
+ * that is left out stays out. Zod 4's .partial() still fills in .default() values, so a PATCH that sent
+ * only a name would reset every defaulted field (a charge's priority, a product's status) to its
+ * create-time default. Use this instead of .partial() for edits.
+ */
+export function editSchema<S extends z.ZodRawShape>(schema: z.ZodObject<S>): z.ZodObject<EditShape<S>> {
+    const shape = Object.fromEntries(
+        Object.entries(schema.shape).map(([key, field]) => [key, ((field instanceof z.ZodDefault ? field.removeDefault() : field) as z.ZodType).optional()])
+    );
+    // The cast restates per key what the loop did: Object.fromEntries loses the key types.
+    return z.object(shape as unknown as EditShape<S>).strict();
+}
+
 export function parse<T extends z.ZodTypeAny>(schema: T, value: unknown): z.output<T> {
     return schema.parse(value);
 }
