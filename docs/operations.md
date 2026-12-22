@@ -1,4 +1,4 @@
-# Operations: isolation, monitoring and load testing
+# Operations: isolation, monitoring, rate limits and load testing
 
 How the catalogue is kept separate per operator in the database, how it is watched in production,
 and how its capacity is measured.
@@ -62,11 +62,27 @@ The scrape target defaults to the API on the host at port 3000. Add one target p
 | CatalogueDatabasePoolExhausted (warning) | Requests are waiting for a connection for 5 min | Slow queries; raise `PGPOOL_MAX` only if the database has room |
 | CatalogueSlowQueries (warning) | More than 20 slow queries in 10 min | The SQL in the warnings; missing indexes |
 | CatalogueAccessDeniedSpike (warning) | More than 100 refusals (401/403) in 10 min | An integration with an expired or wrong key, or probing |
+| CatalogueRateLimited (warning) | More than 50 requests refused with 429 in 10 min, per limit | An integration polling too fast, a sign-in attack, or limits set too low |
 | CatalogueEventLoopBlocked (warning) | Event loop delay p99 over 200 ms for 5 min | CPU-heavy requests; add an instance |
 
 **Log levels.** Set `LOG_LEVEL` to `debug`, `info` (default), `warn`, `error` or `silent`, then restart.
 
-## 3. Load testing
+## 3. Rate limits
+
+Every client IP address has three allowances, checked **before** authentication so a flood never reaches the database (`http/rateLimit.ts`):
+
+| Limit | Setting | Default | Covers |
+|---|---|---|---|
+| API | `RATE_LIMIT_PER_MINUTE` | 1200 per minute | TMF620, TMF674, the internal API, `/auth`, `/openapi.json` |
+| Quotes | `RATE_LIMIT_QUOTE_PER_MINUTE` | 300 per minute | `POST /api/internal/quote`, on top of the API limit |
+| Sign-in | `RATE_LIMIT_SIGNIN_PER_MINUTE` | 30 per minute | `/auth/login`, `/auth/callback`, `/auth/dev-login` |
+
+- A client over a limit gets **429 Too Many Requests** with a `Retry-After` header (seconds), in the error format of the API it called, and `catalogue_rate_limited_total{limit}` goes up. Bursts up to the full minute's allowance are accepted (token bucket).
+- `/health`, `/ready`, `/metrics` and the static console and viewer files are never limited. `0` turns a limit off.
+- The limits are **per client IP**, not per key or person: an attacker cannot get a fresh allowance by sending made-up keys. Behind a proxy or load balancer, set `TRUST_PROXY` so the server sees the real client address; otherwise every client shares the proxy's allowance. Several systems behind one NAT address share one allowance too: raise the limits if they need more.
+- The counters live in memory **per server process**. With several instances (or serverless), each enforces its own allowance; for a hard global limit add one at the edge as well (load balancer, API gateway, or the hosting platform's firewall).
+
+## 4. Load testing
 
 `npm run load-test -- --url <server> --key <reader API key>` runs, one after another for 20 s each with 25 concurrent clients, the calls a CRM and an Order Management system make most:
 - listing offerings,
@@ -74,7 +90,7 @@ The scrape target defaults to the API on the host at port 3000. Add one target p
 - listing prices,
 - a price quote.
 
-It finds real offering and market ids first. It only reads and quotes, so it is safe on a shared database. It exits with an error if any request fails or a target is missed. `--connections` and `--duration` change the load.
+Start the server under test with `RATE_LIMIT_PER_MINUTE=0` and `RATE_LIMIT_QUOTE_PER_MINUTE=0`: from one machine the test sends far more than a real client would. It finds real offering and market ids first. It only reads and quotes, so it is safe on a shared database. It exits with an error if any request fails or a target is missed. `--connections` and `--duration` change the load.
 
 **Targets.** These are starting points; replace them with your agreed service levels.
 

@@ -71,6 +71,8 @@ should end with **Ready.**
 
 The pool size is chosen for serverless automatically (3 connections per instance; `PGPOOL_MAX` overrides).
 
+Rate limits (`RATE_LIMIT_*`, [operations.md](operations.md#3-rate-limits)) are counted per serverless instance, so on a public demo also add a rate-limit rule in **Vercel → Firewall** for a limit that holds across instances.
+
 `NODE_ENV=production` is set by Vercel. Do not set `API_KEYS` unless you want a key with write access.
 
 3. **Deploy.** Under **Settings → Functions**, the region should match the database region.

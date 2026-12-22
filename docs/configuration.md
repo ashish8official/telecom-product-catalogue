@@ -73,6 +73,9 @@ Hosted databases (Neon, Supabase and others): [hosted-postgres.md](hosted-postgr
 | Variable | Description | Format | Default |
 |---|---|---|---|
 | `METRICS_TOKEN` 🔒 | Bearer token Prometheus sends to read /metrics. Without it /metrics is hidden in production. docs/operations.md. | text | — |
+| `RATE_LIMIT_PER_MINUTE` | API requests one client IP may make per minute (all APIs and sign-in together); 0 turns the limit off. Per server process. | whole number 0–1000000 | 1200 |
+| `RATE_LIMIT_QUOTE_PER_MINUTE` | Price quotes (POST /api/internal/quote) one client IP may run per minute, on top of RATE_LIMIT_PER_MINUTE; 0 turns it off. | whole number 0–1000000 | 300 |
+| `RATE_LIMIT_SIGNIN_PER_MINUTE` | Sign-in attempts (/auth/login, /auth/callback, /auth/dev-login) one client IP may make per minute; 0 turns it off. | whole number 0–1000000 | 30 |
 | `LOG_SLOW_QUERY_MS` | Queries slower than this are logged as warnings and counted in /metrics. | whole number 0–600000 | 500 |
 
 ## Scripts
