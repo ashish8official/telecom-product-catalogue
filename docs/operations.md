@@ -1,7 +1,7 @@
-# Operations: isolation, monitoring, rate limits and load testing
+# Operations: isolation, monitoring, rate limits, load testing and backups
 
 How the catalogue is kept separate per operator in the database, how it is watched in production,
-and how its capacity is measured.
+how fast clients may call it, how its capacity is measured, and how it is backed up and restored.
 
 ## 1. Row-level security (migration 023)
 
@@ -112,3 +112,69 @@ Start the server under test with `RATE_LIMIT_PER_MINUTE=0` and `RATE_LIMIT_QUOTE
 All targets were met with wide margins. Treat these numbers as a reference for spotting regressions, not as production capacity: the database is small and shares the machine. Repeat the test on the production-like environment once hosting is chosen.
 
 **What the first run found.** When a caller disconnected while its request was waiting for a free database connection, that connection was never returned to the pool. After the first scenario all 10 connections were stuck and every request failed. This is fixed and covered by a regression test (`rls.test.ts`).
+
+## 5. Backup and restore
+
+Everything the catalogue knows lives in one PostgreSQL database: catalogues, prices, users, roles, API keys (only their hashes) and the audit log. The server itself holds no state, so backing up the database is enough. The role `catalogue_app` is the one thing outside the database: it is created on the server by migration 023, and grants in a backup refer to it.
+
+### Targets
+
+Starting points, to replace with agreed service levels:
+
+| | Target | How |
+|---|---|---|
+| Data loss (RPO) | at most 24 h; at most 5 min where the platform offers point-in-time recovery | nightly logical backup, plus the provider's PITR on a hosted database |
+| Time to restore (RTO) | 1 h | the steps below, practised in a drill every quarter |
+| Retention | 14 daily, 8 weekly, 12 monthly | rotation in the backup job |
+
+### Taking a backup
+
+Run on a machine with the PostgreSQL client tools (same major version as the server, or newer), as a login that may read every table (the migration login; see the note on row-level security below):
+
+```bash
+pg_dump --format=custom --compress=6 --no-owner \
+        --host <host> --port <port> --username <migration login> \
+        --file catalogue_db-$(date +%F).dump catalogue_db
+pg_restore --list catalogue_db-$(date +%F).dump > /dev/null && echo "backup readable"
+```
+
+- **Custom format** restores one table if needed and is compressed. Never edit a dump.
+- **Row-level security:** a backup taken as a login that is subject to it (for example the API's login once F-03 applies) silently skips other operators' rows. Back up as the table owner or a superuser.
+- **Store it off the server** (object storage in another region or account), encrypted at rest. Restrict reading to the people who may see every operator's data, because the dump contains all of it.
+- Back up **before every migration** too (as was done before 024: `backups/catalogue_db-2026-12-21-before-024.dump`, a local file that git ignores).
+- **Hosted databases** (Supabase, Neon, RDS …): turn on the provider's automated backups and point-in-time recovery, and still keep the nightly `pg_dump` in your own storage, so a backup survives losing the provider account.
+
+### Restoring
+
+Always restore into a **new** database, check it, and only then switch the API over. Never restore on top of the live database.
+
+```bash
+# 1. On a brand-new server only: the role that the backup's grants refer to.
+psql -d postgres -c "CREATE ROLE catalogue_app NOLOGIN"
+
+# 2. Restore into a new, empty database.
+createdb catalogue_restore
+pg_restore --exit-on-error --no-owner --role=<migration login> -d catalogue_restore catalogue_db-YYYY-MM-DD.dump
+
+# 3. Bring it up to the code's schema (a backup older than the code lacks newer migrations).
+PGDATABASE=catalogue_restore npm run db:status
+PGDATABASE=catalogue_restore npm run db:migrate
+```
+
+4. **Check it** before anyone uses it:
+   - the number of tables, tables with row-level security and triggers, and the row counts of `catalogue_version`, `product_offering`, `offering_rate`, `price_override`, `market_master`, `audit_event` and `user_role` match what is expected (for example the source database, if it still exists);
+   - as `catalogue_app` with one `app.tenant_id` set, only that operator's rows are visible;
+   - an `UPDATE` on `audit_event` is refused (append-only);
+   - the API, pointed at it (`PGDATABASE=catalogue_restore`), answers `/ready` and a TMF620 `productOffering` list with the expected offerings.
+5. **Switch over:** stop the API, rename the databases (`ALTER DATABASE catalogue_db RENAME TO catalogue_db_old; ALTER DATABASE catalogue_restore RENAME TO catalogue_db;`) or change `PGDATABASE`, start the API, and check `/ready`. Keep the old database until the restored one has run for a while.
+6. Changes made after the backup are lost. The audit log of the restored database shows the last change it contains: tell the people affected what to enter again.
+
+API keys, roles and sign-in sessions come back as they were at backup time: a key revoked after the backup is **active again** in the restored copy. Revoke it again (`npm run apikey:revoke`) before switching over.
+
+### Restore drills
+
+Restore the latest backup into a scratch database with the steps above, at least every quarter and after any change to the backup job, then drop the scratch database. Record each drill here.
+
+| Date | Backup | Restore | Checks | Result |
+|---|---|---|---|---|
+| 2026-12-22 | `catalogue_db-2026-12-21-before-024.dump` (266 KB, PostgreSQL 18.6, 454 entries) into scratch `catalogue_restore_drill` on the development server | 1.0 s, no errors; migration 024 then applied by `db:migrate` | 33 tables, 28 with RLS, 65 triggers and every row count above equal to the source; app role saw one operator only (16 offerings, 0 from others); audit `UPDATE` refused; API `/ready` 200 and TMF620 list 200 | **Passed.** Scratch database dropped. Times are for a small development database; repeat on production-sized data once hosting is chosen. |
