@@ -132,7 +132,7 @@ npm run db:baseline -- 016
 npm run db:migrate
 ```
 
-Migration 023 creates the database role `catalogue_app` that row-level security is built on. The user that runs migrations needs the right to create roles (a superuser does). The user the API logs in as must be a superuser or a member of `catalogue_app`; `db:migrate` grants that membership when the user may (see [docs/operations.md](docs/operations.md) and, for Neon or Supabase, [docs/hosted-postgres.md](docs/hosted-postgres.md)).
+Migration 023 creates the database role `catalogue_app` that row-level security is built on. The user that runs migrations needs the right to create roles (a superuser does). Locally one superuser login is fine. In production the API should use its own login: not a superuser, a member of `catalogue_app`, with `BYPASSRLS`; migrations keep the owner login (see [docs/operations.md §1, "Database logins"](docs/operations.md#database-logins) and, for Neon or Supabase, [docs/hosted-postgres.md](docs/hosted-postgres.md)).
 
 ## Demo data
 

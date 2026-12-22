@@ -1,6 +1,6 @@
 import { app } from './app';
 import { config } from './config';
-import { closePool, pingDatabase } from './db/pool';
+import { closePool, loginWarnings, pingDatabase } from './db/pool';
 import { logger } from './http/logger';
 import { logStartup } from './startup';
 
@@ -12,6 +12,7 @@ async function start(): Promise<void> {
         logger.error('database unreachable at startup', { error: err.message, database: config.db.database });
         process.exit(1);
     }
+    for (const warning of await loginWarnings().catch(() => [])) logger.warn(warning);
 
     const server = app.listen(config.port, () => {
         logger.info('product catalogue listening', {

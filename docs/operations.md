@@ -12,17 +12,49 @@ how fast clients may call it, how its capacity is measured, and how it is backed
 - Each API request gets its own pooled connection (`runAsActor` in `backend/db/pool.ts`). The connection sets `app.tenant_id` and the audit settings, then switches to `catalogue_app` with `SET ROLE`.
 - When the request ends, the connection is reset to the login role with no operator before it goes back to the pool. If the reset fails, the connection is dropped.
 - Queries a request makes after it has ended are refused (`RequestEndedError`). This usually happens because the caller disconnected. It means a late query can never run on a connection that now serves someone else.
-- Superusers and the tables' owner bypass row security; PostgreSQL always works this way. Migrations, seeds and `scripts/` use the owner and are not restricted.
-- Sign-in (`/auth`), which must look across operators to list a person's operators, also runs as the owner.
+- Superusers, the tables' owner and logins with `BYPASSRLS` bypass row security; PostgreSQL always works this way. Migrations and seeds use the owner and are not restricted.
+- Sign-in (`/auth`), operator access and API-key lookups must look across operators before one is chosen, so they run on the login itself, not as `catalogue_app` (see "Database logins").
 - The read-only reviewer login `catalogue_reviewer`, if it exists, has a `reviewer_read` policy so it can still review every operator.
 - Global tables have no `tenant_id` and are not affected: `app_user`, `user_session`, `currency_master`, `permission`, `schema_migrations`.
 
 **New tables.** A new table with `tenant_id` must get `ENABLE ROW LEVEL SECURITY` and the `tenant_isolation` policy in its migration. `test_023` fails if one is missing.
 
-**Production**
-- Do not connect as a superuser. Create a login user that owns nothing and is a member of `catalogue_app`, or give `catalogue_app` a password and `LOGIN`. Then the restriction cannot be lifted by `RESET ROLE`.
-- Run migrations with the owner account, separately.
-- `DB_APP_ROLE` names the role each request switches to (default `catalogue_app`). Leave it at the default.
+### Database logins
+
+Use two logins in production:
+
+| Login | Used by | Rights |
+|---|---|---|
+| **Owner** (for example `catalogue_owner`) | `npm run db:migrate`, `db:seed`, backups | owns the tables; may create roles once, for migration 023 |
+| **API** (for example `catalogue_api`) | the running server (`PGUSER`) and `npm run access:*` / `apikey:*` | not a superuser, owns nothing, inherits `catalogue_app`, `BYPASSRLS` |
+
+```sql
+-- as a superuser or the provider's admin role, after migration 023 has created catalogue_app
+CREATE ROLE catalogue_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT BYPASSRLS PASSWORD '<from your secret store>';
+GRANT catalogue_app TO catalogue_api;
+GRANT CONNECT ON DATABASE catalogue_db TO catalogue_api;
+```
+
+Then set `PGUSER=catalogue_api` for the server. Run migrations as the owner by overriding the login for that one command (the variables in the environment win over `backend/.env`), for example `PGUSER=catalogue_owner PGPASSWORD=… npm run db:migrate`.
+
+Why each right:
+- **Inherits `catalogue_app`.** The login gets its table rights (`SELECT, INSERT, UPDATE, DELETE`, no DDL) and may `SET ROLE` to it for each request.
+- **`BYPASSRLS`.** Sign-in, operator access and API-key lookups run before an operator is known, on the login itself. Without the attribute they find nothing. Requests switch to `catalogue_app`, which does not have it, so operator isolation still holds there.
+- **Not a superuser, owns nothing.** A bug or injected SQL cannot change the schema, read files on the server, turn off the audit triggers, or lift the append-only rule on `audit_event`.
+
+**Checked on 2026-12-22** against the test database:
+
+| Login for the API | Result |
+|---|---|
+| as above | all 200 tests pass |
+| the same without `BYPASSRLS` | 63 tests fail: sign-in, role grants, audit, quotes, row-level security |
+| either one running migrations | refused (`permission denied for schema public`), as intended |
+
+At startup the server checks its login and logs a warning in three cases: it is a superuser in production, it does not inherit `catalogue_app`, or it lacks `BYPASSRLS` (`loginWarnings` in `backend/db/pool.ts`).
+
+Hosted providers: granting `BYPASSRLS` needs a superuser or the provider's admin role. Where the provider does not allow it, the API may connect as the table owner instead: the owner also bypasses row-level security, but it can change the schema. See [hosted-postgres.md](hosted-postgres.md).
+
+`DB_APP_ROLE` names the role each request switches to (default `catalogue_app`). Leave it at the default.
 
 ## 2. Monitoring and alerting
 
