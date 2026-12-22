@@ -5,7 +5,7 @@
 # Stages: build (compiles TypeScript) → test (runs the suites; used by `docker compose --profile test`)
 #         → runtime (compiled JavaScript, production dependencies only, non-root, NODE_ENV=production).
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app/backend
 COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -18,7 +18,7 @@ FROM build AS test
 ENV NODE_ENV=test
 CMD ["sh", "-c", "npm run test:db && npm test"]
 
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 WORKDIR /app/backend
 ENV NODE_ENV=production PORT=3000
 COPY backend/package.json backend/package-lock.json ./
