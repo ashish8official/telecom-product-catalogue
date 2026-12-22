@@ -609,6 +609,11 @@ textarea:focus {
     border-color: var(--accent);
     box-shadow: var(--focus);
 }
+/* A required field left empty (set by the admin console on submit, cleared when typed in). */
+[aria-invalid='true'],
+[aria-invalid='true']:focus {
+    border-color: var(--danger);
+}
 textarea {
     height: auto;
     min-height: 96px;
