@@ -25,7 +25,7 @@ are made is in [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Development setup (for the maintainer and approved contributors)
 
-You need Node.js 22 (`.nvmrc`; 20 or newer works) and either PostgreSQL 14+ or Docker. Every command
+You need Node.js 26 (`.nvmrc`; 20 or newer works) and either PostgreSQL 14+ or Docker. Every command
 runs from the repository root.
 
 | Command | What it does |
