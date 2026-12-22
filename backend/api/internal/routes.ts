@@ -3,7 +3,7 @@ import { assertPermission, hasPermission, Permission, requirePermission } from '
 import { config } from '../../config';
 import { pool } from '../../db/pool';
 import { actorOf, asyncHandler, ctx } from '../../http/middleware';
-import { amount, code, currencyCode, isoDate, name, nullableIsoDate, optionalDate, parse, parseId, uuid, z } from '../../http/validate';
+import { amount, code, currencyCode, editSchema, isoDate, name, nullableIsoDate, optionalDate, parse, parseId, uuid, z } from '../../http/validate';
 import { catalogueService } from '../../services/catalogueService';
 import { offeringService } from '../../services/offeringService';
 import { quoteOffering } from '../../services/pricingService';
@@ -129,7 +129,7 @@ const versionLabel = z.string().trim().min(1).max(50);
 get('/catalogues', need('catalogue.read'), (req) => catalogueService.listCatalogues(t(req)));
 post('/catalogues', need('catalogue.manage'), (req) => catalogueService.createCatalogue(t(req), parse(catalogueInput, req.body)));
 get('/catalogues/:id', need('catalogue.read'), (req) => catalogueService.getCatalogue(t(req), id(req)));
-patch('/catalogues/:id', need('catalogue.manage'), (req) => catalogueService.updateCatalogue(t(req), id(req), parse(catalogueInput.partial(), req.body)));
+patch('/catalogues/:id', need('catalogue.manage'), (req) => catalogueService.updateCatalogue(t(req), id(req), parse(editSchema(catalogueInput), req.body)));
 get('/catalogues/:id/versions', need('catalogue.read'), (req) => catalogueService.listVersions(t(req), id(req)));
 
 get('/versions', need('catalogue.read'), (req) =>
@@ -157,7 +157,7 @@ patch('/versions/:id', need('catalogue.manage'), (req) =>
     catalogueService.updateVersion(
         t(req),
         id(req),
-        parse(z.object({ version: versionLabel, valid_from: nullableIsoDate, valid_to: nullableIsoDate }).partial().strict(), req.body)
+        parse(editSchema(z.object({ version: versionLabel, valid_from: nullableIsoDate, valid_to: nullableIsoDate })), req.body)
     )
 );
 post(
@@ -202,10 +202,7 @@ patch('/offerings/:id', need('offering.edit'), (req) =>
     offeringService.update(
         t(req),
         id(req),
-        parse(
-            z.object({ product_specification_id: uuid, offering_name: name, offering_type: offeringType, service_type: serviceType }).partial().strict(),
-            req.body
-        )
+        parse(editSchema(z.object({ product_specification_id: uuid, offering_name: name, offering_type: offeringType, service_type: serviceType })), req.body)
     )
 );
 del('/offerings/:id', need('offering.edit'), (req) => offeringService.remove(t(req), id(req)));
@@ -346,7 +343,7 @@ const productSpecInput = z
 get('/product-specifications', need('catalogue.read'), (req) => ref.listProductSpecifications(t(req)));
 post('/product-specifications', need('productSpec.manage'), (req) => ref.createProductSpecification(t(req), parse(productSpecInput, req.body)));
 patch('/product-specifications/:id', need('productSpec.manage'), (req) =>
-    ref.updateProductSpecification(t(req), id(req), parse(productSpecInput.omit({ spec_code: true }).partial().strict(), req.body))
+    ref.updateProductSpecification(t(req), id(req), parse(editSchema(productSpecInput.omit({ spec_code: true })), req.body))
 );
 
 const chargeInput = z
@@ -365,7 +362,7 @@ del('/product-specifications/:id', need('productSpec.manage'), (req) => ref.dele
 get('/charge-specifications', need('catalogue.read'), (req) => ref.listChargeSpecifications(t(req)));
 post('/charge-specifications', need('productSpec.manage'), (req) => ref.createChargeSpecification(t(req), parse(chargeInput, req.body)));
 patch('/charge-specifications/:id', need('productSpec.manage'), (req) =>
-    ref.updateChargeSpecification(t(req), id(req), parse(chargeInput.omit({ charge_code: true }).partial().strict(), req.body))
+    ref.updateChargeSpecification(t(req), id(req), parse(editSchema(chargeInput.omit({ charge_code: true })), req.body))
 );
 
 const serviceInput = z.object({ spec_code: code, spec_name: name, characteristics: z.record(z.string(), z.unknown()).nullable().optional() }).strict();
@@ -374,7 +371,7 @@ del('/charge-specifications/:id', need('productSpec.manage'), (req) => ref.delet
 get('/service-specifications', need('catalogue.read'), (req) => ref.listServiceSpecifications(t(req)));
 post('/service-specifications', need('productSpec.manage'), (req) => ref.createServiceSpecification(t(req), parse(serviceInput, req.body)));
 patch('/service-specifications/:id', need('productSpec.manage'), (req) =>
-    ref.updateServiceSpecification(t(req), id(req), parse(serviceInput.omit({ spec_code: true }).partial().strict(), req.body))
+    ref.updateServiceSpecification(t(req), id(req), parse(editSchema(serviceInput.omit({ spec_code: true })), req.body))
 );
 
 del('/service-specifications/:id', need('productSpec.manage'), (req) => ref.deleteServiceSpecification(t(req), id(req)));
@@ -394,9 +391,7 @@ const marketInput = z
     .strict();
 get('/markets', need('catalogue.read'), (req) => ref.listMarkets(t(req)));
 post('/markets', need('market.manage'), (req) => ref.createMarket(t(req), parse(marketInput, req.body)));
-patch('/markets/:id', need('market.manage'), (req) =>
-    ref.updateMarket(t(req), id(req), parse(marketInput.omit({ market_code: true }).partial().strict(), req.body))
-);
+patch('/markets/:id', need('market.manage'), (req) => ref.updateMarket(t(req), id(req), parse(editSchema(marketInput.omit({ market_code: true })), req.body)));
 del('/markets/:id', need('market.manage'), (req) => ref.deleteMarket(t(req), id(req)));
 get('/currencies', need('catalogue.read'), () => ref.currencies());
 put('/currencies/:code', need('market.manage'), (req) =>
@@ -409,7 +404,7 @@ post('/categories', need('category.manage'), (req) =>
     ref.createCategory(t(req), parse(z.object({ name, parent_category_id: uuid.nullable().optional() }).strict(), req.body))
 );
 patch('/categories/:id', need('category.manage'), (req) =>
-    ref.updateCategory(t(req), id(req), parse(z.object({ name, parent_category_id: uuid.nullable() }).partial().strict(), req.body))
+    ref.updateCategory(t(req), id(req), parse(editSchema(z.object({ name, parent_category_id: uuid.nullable() })), req.body))
 );
 
 del('/categories/:id', need('category.manage'), (req) => ref.deleteCategory(t(req), id(req)));
@@ -441,13 +436,13 @@ const taxInput = z
     })
     .strict();
 post('/tax-configurations', need('finance.manage'), (req) => ref.createTaxConfiguration(t(req), parse(taxInput, req.body)));
-patch('/tax-configurations/:id', need('finance.manage'), (req) => ref.updateTaxConfiguration(t(req), id(req), parse(taxInput.partial().strict(), req.body)));
+patch('/tax-configurations/:id', need('finance.manage'), (req) => ref.updateTaxConfiguration(t(req), id(req), parse(editSchema(taxInput), req.body)));
 del('/tax-configurations/:id', need('finance.manage'), (req) => ref.deleteTaxConfiguration(t(req), id(req)));
 get('/journal-configurations', need('catalogue.read'), (req) => ref.listJournalConfigurations(t(req)));
 const journalInput = z.object({ gl_code: z.string().trim().min(1).max(255), gl_description: z.string().max(255).nullable().optional() }).strict();
 post('/journal-configurations', need('finance.manage'), (req) => ref.createJournalConfiguration(t(req), parse(journalInput, req.body)));
 patch('/journal-configurations/:id', need('finance.manage'), (req) =>
-    ref.updateJournalConfiguration(t(req), id(req), parse(journalInput.partial().strict(), req.body))
+    ref.updateJournalConfiguration(t(req), id(req), parse(editSchema(journalInput), req.body))
 );
 del('/journal-configurations/:id', need('finance.manage'), (req) => ref.deleteJournalConfiguration(t(req), id(req)));
 get('/charge-financials', need('catalogue.read'), (req) => ref.chargeFinancials(t(req)));
