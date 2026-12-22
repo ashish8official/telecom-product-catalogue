@@ -185,12 +185,28 @@
     /** Title with a muted second line underneath. */
     const titled = (title, sub, href) => h('div', href ? h('a.cell-title', { href }, title) : h('div.cell-title', title), sub ? h('div.cell-sub', sub) : null);
 
+    /**
+     * The first required field left empty (or only spaces), or null. formValues() leaves empty fields out,
+     * so without this check an emptied required field would be silently ignored and the save reported.
+     */
+    function missingRequired(f) {
+        return [...f.querySelectorAll('[required]')].find((el) => !el.disabled && el.type !== 'checkbox' && !String(el.value).trim()) || null;
+    }
+
     /** A form whose submit runs `action(values)`, reports the outcome and re-renders the page. */
     function form(controls, submitLabel, action, opts = {}) {
         const btn = h('button.btn.primary', { type: 'submit' }, submitLabel);
         const f = h('form.form-grid', { novalidate: true }, controls, h('div.field.submit', btn));
+        f.addEventListener('input', (e) => e.target.removeAttribute?.('aria-invalid'));
         f.addEventListener('submit', async (e) => {
             e.preventDefault();
+            const missing = missingRequired(f);
+            if (missing) {
+                missing.setAttribute('aria-invalid', 'true');
+                missing.focus();
+                toast(t('{0} is required', (missing.labels?.[0]?.textContent || missing.name).trim()), 'error');
+                return;
+            }
             btn.disabled = true;
             try {
                 await action(formValues(f), f);
@@ -922,7 +938,7 @@
         const editForm = canEdit
             ? form(
                   [
-                      field(t('Name'), input('offering_name', { value: o.offering_name })),
+                      field(t('Name'), input('offering_name', { value: o.offering_name, required: true })),
                       field(t('Type'), select('offering_type', options('offeringType'), { value: o.offering_type })),
                       field(t('Payment'), select('service_type', options('serviceType', ['BOTH', 'PREPAID', 'POSTPAID']), { value: o.service_type })),
                   ],
@@ -1573,7 +1589,7 @@
 
         const chargeFields = (c = {}) => [
             field(t('Name'), input('charge_name', { value: c.charge_name, required: true })),
-            field(t('Order'), input('charge_priority', { type: 'number', value: c.charge_priority ?? 100, dataset: { type: 'number' } })),
+            field(t('Order'), input('charge_priority', { type: 'number', value: c.charge_priority ?? 100, required: true, dataset: { type: 'number' } })),
             field(t('Billing'), select('charge_type', options('chargeType'), { value: c.charge_type })),
             field(
                 t('Billing period'),
