@@ -445,6 +445,21 @@ export const VARIABLES = {
         readme: true,
         description: 'Bearer token Prometheus sends to read /metrics. Without it /metrics is hidden in production. docs/operations.md.',
     }),
+    RATE_LIMIT_PER_MINUTE: v(int(1200, 0, 1_000_000), {
+        group: 'Operations',
+        scope: 'app',
+        description: 'API requests one client IP may make per minute (all APIs and sign-in together); 0 turns the limit off. Per server process.',
+    }),
+    RATE_LIMIT_QUOTE_PER_MINUTE: v(int(300, 0, 1_000_000), {
+        group: 'Operations',
+        scope: 'app',
+        description: 'Price quotes (POST /api/internal/quote) one client IP may run per minute, on top of RATE_LIMIT_PER_MINUTE; 0 turns it off.',
+    }),
+    RATE_LIMIT_SIGNIN_PER_MINUTE: v(int(30, 0, 1_000_000), {
+        group: 'Operations',
+        scope: 'app',
+        description: 'Sign-in attempts (/auth/login, /auth/callback, /auth/dev-login) one client IP may make per minute; 0 turns it off.',
+    }),
     LOG_SLOW_QUERY_MS: v(int(500, 0, 600_000), {
         group: 'Operations',
         scope: 'app',

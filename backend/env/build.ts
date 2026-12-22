@@ -169,6 +169,11 @@ function assemble(s: AppSettings, env: Env, errors: string[], warnings: string[]
         },
         /** Database queries slower than this are logged as warnings and counted in /metrics. */
         slowQueryMs: s.LOG_SLOW_QUERY_MS as number,
+        rateLimits: {
+            perMinute: s.RATE_LIMIT_PER_MINUTE as number,
+            quotePerMinute: s.RATE_LIMIT_QUOTE_PER_MINUTE as number,
+            signInPerMinute: s.RATE_LIMIT_SIGNIN_PER_MINUTE as number,
+        },
         /** Bearer token Prometheus must send to read /metrics. Without it, /metrics is hidden in production. */
         metricsToken: s.METRICS_TOKEN ?? null,
         /** Four-eyes rule (docs/access-control.md §8); release follows it unless this is false. */

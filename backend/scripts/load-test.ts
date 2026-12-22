@@ -1,5 +1,5 @@
 /**
- * Load test for the catalogue API (docs/operations.md §3). Runs the calls a CRM and an Order
+ * Load test for the catalogue API (docs/operations.md §4). Runs the calls a CRM and an Order
  * Management system make most, one after another, against a running server, and fails when a
  * target is missed.
  *
@@ -12,6 +12,8 @@
  *   --duration    LOAD_DURATION      seconds per scenario (default 20)
  *
  * Only reads and price quotes are sent: nothing is written, so it is safe on a shared database.
+ * Start the server under test with RATE_LIMIT_PER_MINUTE=0 and RATE_LIMIT_QUOTE_PER_MINUTE=0, or the
+ * rate limits (docs/operations.md §3) will refuse most of the load.
  */
 import autocannon from 'autocannon';
 
